@@ -5,10 +5,13 @@ import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:pharmacy_core/pharmacy_core.dart';
 
+import '../../core/format.dart';
 import '../../core/kit.dart';
 import '../common/doses.dart';
 import '../common/every_minute.dart';
+import '../common/one_line.dart';
 import 'new_prescription_screen.dart';
+import 'widgets/letters.dart';
 import 'widgets/rx_look.dart';
 
 /// Every prescription as the sheet of paper it is, because that is what people recognise.
@@ -23,7 +26,7 @@ class PrescriptionsScreen extends ConsumerWidget {
       bottom: papers.isEmpty
           ? null
           : CapsuleButton(
-              label: 'Add a prescription',
+              label: 'Upload prescription',
               icon: Icons.add_a_photo_outlined,
               onPressed: () => addPrescription(context),
             ),
@@ -34,10 +37,8 @@ class PrescriptionsScreen extends ConsumerWidget {
                 child: EmptyState(
                   art: const Spot(SpotKind.prescription, size: 190),
                   title: 'No prescriptions yet',
-                  body:
-                      'Send a photo of one. The pharmacist checks it and puts the medicines in a '
-                      'basket for you.',
-                  action: 'Add a prescription',
+                  body: 'Upload a photo to order medicines',
+                  action: 'Upload prescription',
                   onAction: () => addPrescription(context),
                 ),
               ),
@@ -48,8 +49,7 @@ class PrescriptionsScreen extends ConsumerWidget {
                   read: minuteOf,
                   builder: (context, now) => SliverWidthBuilder(
                     builder: (context, wide) {
-                      final least = 136 * context.letters;
-                      final across = math.max(1, math.min((wide / 230).ceil(), wide ~/ least));
+                      final across = context.largeLetters ? 1 : math.max(2, (wide / 230).ceil());
                       return SliverList.builder(
                         itemCount: (papers.length / across).ceil(),
                         itemBuilder: (context, row) => Padding(
@@ -84,6 +84,7 @@ class PrescriptionsScreen extends ConsumerWidget {
   }
 }
 
+/// A prescription as a sheet of paper with its state on it, and below it whose it is.
 class _Paper extends StatelessWidget {
   const _Paper(this.rx, this.now, {super.key});
 
@@ -92,13 +93,14 @@ class _Paper extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final pal = context.pal, over = rx.isOver(now);
+    final pal = context.pal, doctor = rx.doctorName;
     return Pressable(
       onTap: () => context.push<void>(Paths.customerPrescription(rx.id)).ignore(),
-      label:
-          'Prescription for ${rx.patientName}'
-          '${rx.doctorName.isEmpty ? '' : ' from ${rx.doctorName}'}, '
-          '${rx.label(now)}, ${rx.about(now)}',
+      label: [
+        'Prescription for ${rx.patientName}',
+        if (doctor.isNotEmpty) doctor,
+        rx.label(now),
+      ].join(', '),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -114,34 +116,34 @@ class _Paper extends StatelessWidget {
                 ),
               ],
             ),
-            child: Opacity(
-              opacity: over ? 0.55 : 1,
-              child: rx.photos.isEmpty
-                  ? AspectRatio(
-                      aspectRatio: 3 / 4,
-                      child: DecoratedBox(
-                        decoration: BoxDecoration(color: pal.soft, borderRadius: Corner.medium),
-                        child: Icon(Icons.description_outlined, size: 44, color: pal.onSoft),
-                      ),
-                    )
-                  : StoredPhoto(rx.photos.first, radius: Corner.m),
+            child: Stack(
+              children: [
+                Opacity(
+                  opacity: rx.isOver(now) ? 0.55 : 1,
+                  child: rx.photos.isEmpty
+                      ? AspectRatio(
+                          aspectRatio: 3 / 4,
+                          child: DecoratedBox(
+                            decoration: BoxDecoration(color: pal.soft, borderRadius: Corner.medium),
+                            child: Icon(Icons.description_outlined, size: 44, color: pal.onSoft),
+                          ),
+                        )
+                      : StoredPhoto(rx.photos.first, radius: Corner.m),
+                ),
+                Positioned(
+                  left: Gap.s,
+                  right: Gap.s,
+                  bottom: Gap.s,
+                  child: Align(alignment: Alignment.centerLeft, child: RxTag(rx, now)),
+                ),
+              ],
             ),
           ),
-          const SizedBox(height: 12),
-          RxTag(rx, now),
-          const SizedBox(height: 7),
-          Text(
-            rx.patientName,
-            maxLines: 2,
-            overflow: TextOverflow.ellipsis,
-            style: context.text.titleMedium,
-          ),
-          Text(
-            [
-              if (rx.doctorName.isNotEmpty) rx.doctorName,
-              if (rx.status != RxStatus.rejected) rx.about(now),
-            ].join('\n'),
-            style: context.text.bodySmall,
+          const SizedBox(height: Gap.m),
+          OneLine(rx.patientName, style: context.text.titleMedium!),
+          OneLine(
+            doctor.isEmpty ? dayLabel(rx.createdAt, now) : doctor,
+            style: context.text.bodySmall!,
           ),
         ],
       ),

@@ -12,9 +12,10 @@ import '../common/doses.dart';
 import '../common/form_parts.dart';
 import '../common/in_language.dart';
 import '../common/leave_guard.dart';
+import '../common/one_line.dart';
 import '../common/pickers.dart';
-import '../common/removals.dart';
 import 'widgets/care_row.dart';
+import 'widgets/delete_button.dart';
 import 'widgets/how_to.dart';
 import 'widgets/letters.dart';
 import 'widgets/live_capsule.dart';
@@ -66,7 +67,7 @@ class ReminderEditScreen extends ConsumerWidget {
       return GonePage(
         title: 'Reminder',
         what: 'This reminder',
-        back: 'See your reminders',
+        back: 'See reminders',
         onBack: () => context.canPop() ? context.pop() : context.go(Paths.reminders),
       );
     }
@@ -188,9 +189,7 @@ class _EditorState extends ConsumerState<_Editor> {
       context,
       ref,
       first: _isNew,
-      next: _isNew && next != null
-          ? 'Saved. The first one is ${whenWords(next, now)}.'
-          : 'Reminder saved',
+      next: _isNew && next != null ? 'Saved. Next dose ${whenWords(next, now)}' : 'Reminder saved',
     );
     if (!mounted || !isOnTop(context)) return;
     setState(() => _touched = false);
@@ -200,23 +199,12 @@ class _EditorState extends ConsumerState<_Editor> {
   void _leave([ReminderMade? how]) =>
       context.canPop() ? context.pop(how) : context.go(Paths.reminders);
 
-  void _delete() {
-    final api = ref.read(apiProvider), id = widget.start.id;
-    deleteWithUndo(
-      context,
-      ref,
-      id: id,
-      said: 'Reminder for ${widget.start.medicine} deleted',
-      delete: () => api.deleteReminder(id),
-    );
-    _leave();
-  }
-
   @override
   Widget build(BuildContext context) {
     final now = ref.watch(clockProvider)(), me = ref.watch(meProvider);
     final who = me == null ? null : patientOf(me, _draft.patientId);
     final product = ref.row(Col.products, _draft.productId);
+    final api = ref.watch(apiProvider), id = widget.start.id;
     return LeaveGuard(
       fields: [_note],
       dirty: () => _touched || _note.text != widget.start.note,
@@ -225,8 +213,18 @@ class _EditorState extends ConsumerState<_Editor> {
         child: AppPage(
           title: _isNew ? 'New reminder' : 'Edit reminder',
           subtitle: widget.step.isEmpty ? null : widget.step,
+          actions: [
+            if (!_isNew)
+              DeleteButton(
+                what: 'Reminder',
+                id: id,
+                delete: () => api.deleteReminder(id),
+                onLeave: _leave,
+              ),
+          ],
           bottom: Column(
             mainAxisSize: MainAxisSize.min,
+            spacing: 10,
             children: [
               CapsuleButton(
                 label: 'Save reminder',
@@ -234,17 +232,13 @@ class _EditorState extends ConsumerState<_Editor> {
                 onPressed: () => checkForm(_form) ? _save() : null,
               ),
               if (widget.step.isNotEmpty)
-                Pressable(
-                  onTap: () {
+                CapsuleButton(
+                  label: 'Skip',
+                  tone: ButtonTone.soft,
+                  onPressed: () {
                     setState(() => _touched = false);
                     _leave(ReminderMade.skipped);
                   },
-                  shape: const StadiumBorder(),
-                  child: Container(
-                    constraints: const BoxConstraints(minHeight: 48),
-                    alignment: Alignment.center,
-                    child: Text('Skip this one', style: context.text.labelLarge),
-                  ),
                 ),
             ],
           ),
@@ -256,7 +250,7 @@ class _EditorState extends ConsumerState<_Editor> {
                 const SizedBox(height: Gap.xl),
                 ..._medicine(context),
                 Ask(
-                  'Who is it for?',
+                  'Patient',
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
@@ -270,9 +264,9 @@ class _EditorState extends ConsumerState<_Editor> {
                     ],
                   ),
                 ),
-                Ask('How much each time?', child: _dose()),
+                Ask('Dose', child: _dose()),
                 Ask(
-                  'When?',
+                  'Time',
                   child: TimeChips(
                     times: _draft.times,
                     onChanged: (times) => _change(_draft.copyWith(times: times)),
@@ -281,7 +275,7 @@ class _EditorState extends ConsumerState<_Editor> {
                 const SizedBox(height: Gap.m),
                 _days(now),
                 Ask(
-                  'Before or after food?',
+                  'Food',
                   child: ChoiceChips(
                     wraps: true,
                     value: _draft.meal,
@@ -299,8 +293,7 @@ class _EditorState extends ConsumerState<_Editor> {
                           children: [
                             PanelRow(
                               icon: Icons.tune_rounded,
-                              title: 'More',
-                              subtitle: 'How long, what is left at home, a note and the colours.',
+                              title: 'More options',
                               trailing: Icon(Icons.expand_more_rounded, color: context.pal.muted),
                               onTap: () => setState(() => _more = true),
                             ),
@@ -327,7 +320,7 @@ class _EditorState extends ConsumerState<_Editor> {
             AppField(
               label: 'Medicine',
               hint: 'As it says on the pack',
-              helper: product == null ? null : '${product.pack}, from ${product.maker}',
+              helper: product?.pack,
               icon: Icons.medication_rounded,
               controller: _name,
               focusNode: _nameFocus,
@@ -335,7 +328,7 @@ class _EditorState extends ConsumerState<_Editor> {
               capitalization: TextCapitalization.words,
               textInputAction: TextInputAction.done,
               onChanged: _typed,
-              validator: (name) => name!.trim().isEmpty ? 'Which medicine is it?' : null,
+              validator: (name) => name!.trim().isEmpty ? 'Enter a medicine' : null,
             ),
             Unfold(child: open ? _Offers(_name.text, onChosen: _choose) : null),
           ],
@@ -347,7 +340,7 @@ class _EditorState extends ConsumerState<_Editor> {
       child: _draft.productId != null || _draft.medicine.isEmpty
           ? null
           : Ask(
-              'What is it?',
+              'Type',
               key: const ValueKey('form'),
               child: ChoiceChips(
                 wraps: true,
@@ -362,8 +355,7 @@ class _EditorState extends ConsumerState<_Editor> {
                 ),
                 options: [
                   for (final f in DosageForm.values)
-                    if (f != DosageForm.device)
-                      Choice(f, f == DosageForm.care ? 'Something else' : f.label),
+                    if (f != DosageForm.device) Choice(f, f == DosageForm.care ? 'Other' : f.label),
                 ],
               ),
             ),
@@ -383,10 +375,10 @@ class _EditorState extends ConsumerState<_Editor> {
         if (dose != null) return _change(_draft.copyWith(dose: dose));
         final other = await askText(
           context,
-          title: 'How much each time?',
-          body: 'Write it the way it is on the prescription.',
+          title: 'Dose',
+          body: 'As on the prescription',
           hint: 'For example ${usual.first}',
-          confirm: 'Use this',
+          confirm: 'Save',
           maxLength: 40,
           initial: usual.contains(_draft.dose) ? '' : _draft.dose,
         );
@@ -405,7 +397,7 @@ class _EditorState extends ConsumerState<_Editor> {
           value: days.isNotEmpty,
           onChanged: (some) =>
               _change(_draft.copyWith(weekdays: some ? [_draft.startsOn.weekday] : const [])),
-          options: const [Choice(false, 'Every day'), Choice(true, 'On chosen days')],
+          options: const [Choice(false, 'Every day'), Choice(true, 'Specific days')],
         ),
         Unfold(
           child: days.isEmpty
@@ -429,47 +421,39 @@ class _EditorState extends ConsumerState<_Editor> {
   }
 
   Widget _rest(BuildContext context, DateTime now) {
-    final today = dayOf(now), counts = _draft.stockLeft != null;
-    final large = context.largeLetters;
-    Widget date(String title, IconData icon, String day, VoidCallback onTap) => PanelRow(
-      icon: icon,
-      title: title,
-      subtitle: large ? day : null,
-      value: large ? null : day,
-      onTap: onTap,
-    );
+    final today = dayOf(now), counts = _draft.stockLeft != null, end = _draft.endsOn;
     return Column(
       key: const ValueKey('more'),
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         Ask(
-          'How long?',
+          'Duration',
           top: 0,
           child: PanelGroup(
             children: [
-              date(
-                'Starts',
-                Icons.play_arrow_rounded,
-                dayTitle(_draft.startsOn, now),
-                () => _pickStart(today).ignore(),
+              PanelRow(
+                icon: Icons.event_available_rounded,
+                title: 'Start',
+                value: dayTitle(_draft.startsOn, now),
+                onTap: () => _pickStart(today).ignore(),
               ),
-              date(
-                'Ends',
-                Icons.flag_rounded,
-                _draft.endsOn == null ? 'No end' : dayTitle(_draft.endsOn!, now),
-                () => _pickEnd(today).ignore(),
+              PanelRow(
+                icon: Icons.event_busy_rounded,
+                title: 'End',
+                value: end == null ? 'No end date' : dayTitle(end, now),
+                onTap: () => _pickEnd(today).ignore(),
               ),
             ],
           ),
         ),
         Ask(
-          'What is left at home',
+          'Stock',
           child: PanelGroup(
             children: [
               SwitchRow(
                 icon: Icons.inventory_2_outlined,
-                title: 'Count what is left',
-                subtitle: 'Every dose you tick off counts down, and we say when to buy more.',
+                title: 'Track stock',
+                subtitle: 'Alert when low',
                 value: counts,
                 onChanged: (on) {
                   final units = on ? _likelyUnits() : null;
@@ -492,8 +476,7 @@ class _EditorState extends ConsumerState<_Editor> {
           capitalization: TextCapitalization.sentences,
         ),
         Ask(
-          'Capsule colours',
-          hint: 'To know it at a glance.',
+          'Capsule colour',
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
@@ -512,10 +495,6 @@ class _EditorState extends ConsumerState<_Editor> {
             ],
           ),
         ),
-        if (!_isNew) ...[
-          const SizedBox(height: Gap.xl),
-          RemoveRow('Delete reminder', onTap: _delete),
-        ],
       ],
     );
   }
@@ -526,7 +505,6 @@ class _EditorState extends ConsumerState<_Editor> {
   }
 
   Widget _stock(BuildContext context) {
-    final unit = unitOf(_draft.form);
     Widget number(
       String label,
       TextEditingController text,
@@ -543,7 +521,7 @@ class _EditorState extends ConsumerState<_Editor> {
       ],
       onChanged: (typed) => onChanged(int.tryParse(typed) ?? 0),
       validator: (typed) => switch (int.tryParse(typed!)) {
-        null => 'How many?',
+        null => 'Enter a number',
         final n when n > most => 'At most ${most == 10000 ? '10,000' : '1,000'}',
         _ => null,
       },
@@ -551,17 +529,20 @@ class _EditorState extends ConsumerState<_Editor> {
     final left = number('Left now', _left, 10000, (n) {
       _change(_draft.copyWith(stockLeft: () => n));
     });
-    final warnAt = number('Warn me at', _warnAt, 1000, (n) {
+    final warnAt = number('Alert at', _warnAt, 1000, (n) {
       _change(_draft.copyWith(refillAt: n));
     });
-    final side = MediaQuery.textScalerOf(context).scale(16) < 21;
     return Padding(
       key: const ValueKey('stock'),
       padding: const EdgeInsets.only(top: Gap.m),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          if (side)
+          if (context.largeLetters) ...[
+            left,
+            const SizedBox(height: Gap.m),
+            warnAt,
+          ] else
             Row(
               crossAxisAlignment: CrossAxisAlignment.start,
               spacing: Gap.m,
@@ -569,19 +550,11 @@ class _EditorState extends ConsumerState<_Editor> {
                 Expanded(child: left),
                 Expanded(child: warnAt),
               ],
-            )
-          else ...[
-            left,
-            const SizedBox(height: Gap.m),
-            warnAt,
-          ],
+            ),
           const SizedBox(height: Gap.s),
           Semantics(
             container: true,
-            child: Text(
-              '${stockWords(_draft)}. The warning comes at ${count(_draft.refillAt, unit)}.',
-              style: context.text.bodySmall,
-            ),
+            child: Text(stockWords(_draft), style: context.text.bodySmall),
           ),
         ],
       ),
@@ -611,7 +584,7 @@ class _EditorState extends ConsumerState<_Editor> {
   Future<void> _pickEnd(DateTime today) async {
     final end = await showAppSheet<_End>(
       context,
-      title: 'How long?',
+      title: 'End date',
       builder: (_) => _EndSheet(starts: _draft.startsOn, today: today, ends: _draft.endsOn),
     );
     if (end != null && mounted) _change(_draft.copyWith(endsOn: () => end.day));
@@ -653,7 +626,7 @@ class _TooYoung extends StatelessWidget {
   );
 }
 
-/// The reminder as it will be: its capsule and the whole of it in one sentence.
+/// The reminder as it will be: its capsule, how much to take and when.
 class _Preview extends StatelessWidget {
   const _Preview(this.draft, {this.reads});
 
@@ -670,18 +643,12 @@ class _Preview extends StatelessWidget {
       children: [
         LiveCapsule(a: Color(draft.colorA), b: Color(draft.colorB)),
         const SizedBox(height: Gap.m),
+        OneLine(doseWords(draft), align: TextAlign.center, style: context.text.titleMedium!),
+        const SizedBox(height: 2),
         Text(
-          wholeTimes(
-            [
-              '${draft.dose} at ${timesWords(draft.times)}',
-              if (draft.weekdays.isNotEmpty) 'on ${daysWords(draft.weekdays)}',
-              // In one piece, or "food" could end up in a line of its own.
-              if (draft.meal != MealTiming.any)
-                draft.meal.label.toLowerCase().replaceAll(' ', '\u00a0'),
-            ].join(', '),
-          ),
+          wholeTimes(scheduleWords(draft)),
           textAlign: TextAlign.center,
-          style: context.text.titleMedium,
+          style: context.text.bodySmall,
         ),
         Unfold(
           child: switch (reads == null ? null : doseIn(reads!, draft)) {
@@ -707,25 +674,35 @@ class _Offers extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final offers = ref.watch(_offersProvider(typed.trim()));
     if (offers.isEmpty) return const SizedBox(width: double.infinity);
-    final shown = offers.take(_most), longest = CareRow.longestWord(shown.map((p) => p.name));
-    return Padding(
-      padding: const EdgeInsets.only(top: Gap.s),
-      child: PanelGroup(
-        children: [
-          for (final p in shown)
-            CareRow(
-              key: ValueKey(p.id),
-              picture: MedicineArt.product(p, size: 42),
-              alike: longest,
-              title: p.name,
-              // Two makers may sell the same medicine under the same name.
-              subtitle: typed.isEmpty ? 'Bought before' : '${p.pack}, ${p.maker}',
-              control: Icon(Icons.north_west_rounded, size: 18, color: context.pal.muted),
-              room: 18,
-              onTap: () => onChosen(p),
-            ),
-        ],
-      ),
+    final small = context.text.bodySmall!;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Padding(
+          padding: const EdgeInsets.fromLTRB(4, Gap.m, 4, Gap.s),
+          child: Semantics(
+            header: true,
+            child: Text(typed.isEmpty ? 'Bought before' : 'In our shop', style: small),
+          ),
+        ),
+        PanelGroup(
+          children: [
+            for (final p in offers.take(_most))
+              CareRow(
+                key: ValueKey(p.id),
+                picture: MedicineArt.product(p, size: 44),
+                title: p.name,
+                // Two makers may sell the same medicine under the same name.
+                under: [if (typed.isNotEmpty) Text(p.maker, style: small)],
+                onTap: () => onChosen(p),
+                control: Padding(
+                  padding: const EdgeInsets.only(right: CareRow.side),
+                  child: Icon(Icons.north_west_rounded, size: 18, color: context.pal.muted),
+                ),
+              ),
+          ],
+        ),
+      ],
     );
   }
 }
@@ -775,7 +752,7 @@ class _EndSheet extends StatelessWidget {
     return Column(
       children: [
         PanelRow(
-          title: 'No end',
+          title: 'No end date',
           trailing: ends == null ? check : const SizedBox.shrink(),
           onTap: () => choose(null),
         ),
@@ -788,7 +765,7 @@ class _EndSheet extends StatelessWidget {
               onTap: () => choose(last),
             ),
         PanelRow(
-          title: 'Choose the last day',
+          title: 'Pick a date',
           icon: Icons.calendar_month_rounded,
           onTap: () async {
             final first = starts.isAfter(today) ? starts : today;

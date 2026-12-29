@@ -1667,11 +1667,12 @@ void main() {
         WidgetTester tester,
         FakePicker picker, {
         bool samples = true,
+        ImageSource? from,
       }) async {
         Photos.picker = picker;
         final context = await screen(tester, backend: backend);
         final got = <String?>[];
-        Photos.pick(context, samples: samples).then(got.add).ignore();
+        Photos.pick(context, samples: samples, from: from).then(got.add).ignore();
         await develop(tester);
         await settle(tester);
         return got;
@@ -1705,6 +1706,36 @@ void main() {
         expect(got, [null]);
       });
 
+      testWidgets('opens at once what a page has a button for', (tester) async {
+        final picker = FakePicker((_) async => XFile.fromData(phoneJpeg));
+        final got = await open(tester, picker, from: ImageSource.gallery);
+        expect(picker.opened, [ImageSource.gallery]);
+        expect(got, ['pic_1']);
+        expect(find.text('Gallery'), findsNothing);
+      });
+
+      testWidgets('leaves with whoever comes back to such a page without a photo', (tester) async {
+        final picker = FakePicker((_) async => null);
+        final got = await open(tester, picker, from: ImageSource.camera);
+        expect(picker.opened, [ImageSource.camera]);
+        expect(got, [null]);
+        expect(find.text('Camera'), findsNothing);
+      });
+
+      testWidgets('stays there when something is in the way', (tester) async {
+        hush();
+        final picker = FakePicker(
+          (source) async => source == ImageSource.camera
+              ? throw PlatformException(code: 'camera_access_denied')
+              : XFile.fromData(phoneJpeg),
+        );
+        final got = await open(tester, picker, from: ImageSource.camera);
+        expect(got, isEmpty);
+        expect(find.textContaining('may not use the camera'), findsOneWidget);
+        await tap(tester, 'Gallery');
+        expect(got, ['pic_1']);
+      });
+
       testWidgets('opens the camera once, however often it is tapped', (tester) async {
         final visit = Completer<XFile?>();
         final picker = FakePicker((_) => visit.future);
@@ -1723,15 +1754,16 @@ void main() {
 
       testWidgets('offers samples in the demo only, and where they make sense', (tester) async {
         final got = await open(tester, FakePicker((_) async => null));
+        expect(find.text('Samples'), findsOne);
         await tester.tap(find.bySemanticsLabel('Sample prescription 2'));
         await settle(tester);
         expect(got, ['sample:2']);
 
         await open(tester, FakePicker((_) async => null), samples: false);
-        expect(find.text('Or use a sample'), findsNothing);
+        expect(find.text('Samples'), findsNothing);
         backend = FakeBackend(isDemo: false);
         await open(tester, FakePicker((_) async => null));
-        expect(find.text('Or use a sample'), findsNothing);
+        expect(find.text('Samples'), findsNothing);
       });
 
       testWidgets('says what went wrong, and lets them try again', (tester) async {

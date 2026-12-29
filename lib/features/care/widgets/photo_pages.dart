@@ -86,7 +86,7 @@ class PhotoPages extends StatelessWidget {
             : Padding(
                 key: const ValueKey('order'),
                 padding: const EdgeInsets.only(top: Gap.s),
-                child: Text('Hold a page to move it.', style: context.text.bodySmall),
+                child: Text('Hold a page to move it', style: context.text.bodySmall),
               ),
       ),
     ],
@@ -104,7 +104,7 @@ class _AddPage extends StatelessWidget {
     final pal = context.pal;
     return Pressable(
       onTap: onTap,
-      label: 'Add a page',
+      label: 'Add page',
       shape: const RoundedRectangleBorder(borderRadius: Corner.medium),
       child: Container(
         width: width,
@@ -122,10 +122,7 @@ class _AddPage extends StatelessWidget {
             ),
             Padding(
               padding: const EdgeInsets.symmetric(horizontal: 8),
-              child: Text(
-                'Add a page',
-                style: context.text.labelMedium!.copyWith(color: pal.onSoft),
-              ),
+              child: Text('Add page', style: context.text.labelMedium!.copyWith(color: pal.onSoft)),
             ),
           ],
         ),
@@ -189,7 +186,7 @@ class _Page extends StatelessWidget {
         top: -12,
         child: Pressable(
           onTap: onRemove,
-          label: of == 1 ? 'Remove the photo' : 'Remove page $number',
+          label: of == 1 ? 'Remove photo' : 'Remove page $number',
           shape: const CircleBorder(),
           child: const SizedBox.square(
             dimension: 48,

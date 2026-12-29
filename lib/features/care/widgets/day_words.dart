@@ -11,21 +11,24 @@ import '../../../core/state/reads.dart';
 import '../../common/doses.dart';
 import '../../common/every_minute.dart';
 import '../../common/in_language.dart';
+import '../../common/one_line.dart';
+import 'dose_row.dart' show PersonLine;
 import 'letters.dart';
+import 'small_button.dart';
 
-/// What the words beside the ring say: a small line, the main one, when, the details, those once
-/// more in the language of whoever takes it, and who that is.
+/// What the words beside the ring say: a small line with whoever it is about, the main one, when,
+/// one more, and that once more in the language of whoever takes it.
 typedef _Words = ({
   String over,
+  Person? whom,
   String main,
   String soon,
   String more,
   (DoseLanguage, String)? again,
-  String whom,
 });
 
-/// The day in words. For today that is what to take next and how soon, minute by minute, and
-/// once the time has come the button to take it.
+/// The day in a few words. For today that is what to take next and how soon, minute by minute,
+/// and once the time has come the button to take it.
 class DayWords extends StatelessWidget {
   const DayWords({
     super.key,
@@ -54,7 +57,7 @@ class DayWords extends StatelessWidget {
     builder: (context, now) => Consumer(
       builder: (context, ref, _) {
         List<Dose> dosesOn(DateTime day) => day == this.day ? doses : ref.watch(dosesProvider(day));
-        if (day != today) return _Lines(_otherDay(now), centred: centred, onToday: onToday);
+        if (day != today) return _Lines(_otherDay(), centred: centred, onToday: onToday);
         final next = upNext(now, dosesOn);
         // What was taken a moment ago is in the words until the ring has counted it.
         final open = {
@@ -91,86 +94,63 @@ class DayWords extends StatelessWidget {
     final first = next.firstOrNull;
     if (first != null && dayOf(first.dueAt) == today) {
       final r = first.reminder, wait = first.dueAt.difference(now), one = next.length == 1;
-      final reads = me == null || !one ? null : personOf(me, r.patientId).reads;
+      final isNow = first.isNow(now);
+      final people = me == null
+          ? const <Person>{}
+          : {for (final d in next) personOf(me, d.reminder.patientId)};
+      final whom = people.length == 1 ? people.single : null;
+      final reads = one && isNow ? whom?.reads : null;
       return (
-        over: first.isNow(now) ? 'Time for' : 'Next',
-        main: _named(next),
+        over: isNow ? 'Due now' : 'Next',
+        whom: whom == null || whom.isMe ? null : whom,
+        main: r.medicine,
         // The button says "now".
-        soon: first.isNow(now)
+        soon: isNow
             ? ''
             : wait < const Duration(hours: 3)
             ? 'in ${spanLabel(wait)}'
-            : 'at ${clockLabel(first.dueAt)}',
-        more: one ? doseWords(r) : '',
-        again: switch (reads == null
-            ? null
-            : first.isNow(now)
-            ? dueNowIn(reads, r)
-            : doseIn(reads, r)) {
+            : clockLabel(first.dueAt),
+        more: !one
+            ? 'and ${next.length - 1} more'
+            : isNow
+            ? doseWords(r)
+            : '',
+        again: switch (reads == null ? null : dueNowIn(reads, r)) {
           null => null,
           final words => (reads!, words),
         },
-        whom: one ? forWhom(me, r) : '',
       );
     }
-    final after = first == null ? '' : 'Next: ${_named(next)} ${whenWords(first.dueAt, now)}';
-    final open = doses.where((d) => d.isOpen).length;
-    return (
-      over: '',
-      main: doses.isEmpty
-          ? 'Nothing due today'
-          : open > 0
-          ? 'Nothing more is due today'
-          : doses.every((d) => d.isTaken)
-          ? 'All done for today'
-          : 'Done for today',
-      soon: '',
-      more: open > 0 ? '${count(open, 'dose has', 'doses have')} no answer yet.' : after,
-      again: null,
-      whom: '',
-    );
-  }
-
-  _Words _otherDay(DateTime now) {
-    final day = tally(this.day, doses);
-    if (this.day.isAfter(today)) {
-      return (
-        over: '',
-        main: doses.isEmpty ? 'Nothing due' : count(doses.length, 'dose'),
-        soon: '',
-        more: doses.isEmpty
-            ? ''
-            : 'From ${clockLabel(doses.first.dueAt)}. You can tick them off on the day.',
-        again: null,
-        whom: '',
-      );
-    }
-    // How many were taken is in the ring.
-    final open = day.total - day.taken - day.skipped;
-    return (
-      over: '',
-      main: day.total == 0
-          ? 'Nothing was due'
-          : open > 0
-          ? '$open without an answer'
-          : day.skipped > 0
-          ? '${day.skipped} skipped'
-          : 'Nothing missed',
-      soon: '',
-      more: open == 0
+    final missed = doses.where((d) => d.isOpen).length;
+    return _plain(
+      doses.isEmpty
+          ? 'No doses today'
+          : missed > 0
+          ? '$missed missed'
+          : 'All done',
+      first == null
           ? ''
-          : [
-              if (day.skipped > 0) '${day.skipped} skipped.',
-              'You can still tick ${open == 1 ? 'it' : 'them'} off.',
-            ].join('\n'),
-      again: null,
-      whom: '',
+          : 'Next: ${midSentence(dayLabel(first.dueAt, now))}, ${clockLabel(first.dueAt)}',
     );
   }
 
-  static String _named(List<Dose> doses) => doses.length == 1
-      ? doses.first.reminder.medicine
-      : '${doses.first.reminder.medicine} and ${doses.length - 1} more';
+  _Words _otherDay() {
+    final day = tally(this.day, doses), open = day.total - day.taken - day.skipped;
+    return switch (day.total) {
+      0 => _plain('No doses'),
+      final all when this.day.isAfter(today) => _plain(
+        count(all, 'dose'),
+        'From ${clockLabel(doses.first.dueAt)}',
+      ),
+      // How many were taken is in the ring.
+      _ when open > 0 => _plain('$open missed'),
+      _ when day.skipped > 0 => _plain('${day.skipped} skipped'),
+      _ => _plain('All taken'),
+    };
+  }
+
+  static _Words _plain(String main, [String more = '']) =>
+      (over: '', whom: null, main: main, soon: '', more: more, again: null);
 }
 
 /// Takes what is due. The grains spring out of it, and it is gone with them. Its room stays until
@@ -202,6 +182,7 @@ class _TakeButton extends StatelessWidget {
             container: true,
             child: CapsuleButton(
               label: label,
+              icon: Icons.check_rounded,
               small: small,
               celebrate: false,
               onPressed: () {
@@ -227,7 +208,7 @@ class _Lines extends StatelessWidget {
   Widget build(BuildContext context) {
     final pal = context.pal;
     final align = centred ? TextAlign.center : TextAlign.start;
-    final (:over, :main, :soon, :more, :again, :whom) = words;
+    final (:over, :whom, :main, :soon, :more, :again) = words;
     return Semantics(
       container: true,
       child: AnimatedSwitcher(
@@ -248,50 +229,42 @@ class _Lines extends StatelessWidget {
         ),
         child: Column(
           // Minutes tick in place. Anything else is news and slides in.
-          key: ValueKey((over, main, more, again, whom)),
+          key: ValueKey((over, main, more, again, whom?.id)),
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: centred ? CrossAxisAlignment.center : CrossAxisAlignment.start,
           children: [
             if (over.isNotEmpty)
-              Text(over, style: context.text.labelMedium!.copyWith(color: pal.muted)),
-            Text(
-              main,
-              textAlign: align,
-              maxLines: 4,
-              overflow: TextOverflow.ellipsis,
-              style: context.text.headlineSmall,
-            ),
+              Padding(
+                padding: const EdgeInsets.only(bottom: 4),
+                child: FittedBox(
+                  fit: BoxFit.scaleDown,
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    spacing: Gap.s,
+                    children: [
+                      Text(over, style: context.text.labelMedium!.copyWith(color: pal.muted)),
+                      if (whom != null) PersonLine(whom),
+                    ],
+                  ),
+                ),
+              ),
+            OneLine(main, style: context.text.headlineSmall!, least: 0.8, align: align),
             if (soon.isNotEmpty)
               Text(
                 soon,
                 textAlign: align,
-                style: numberStyle(20, weight: FontWeight.w600, color: pal.primaryText),
+                style: numberStyle(16, weight: FontWeight.w600, color: pal.primaryText),
               ),
-            if (more.isNotEmpty) ...[
-              const SizedBox(height: 6),
-              Text(wholeTimes(more), textAlign: align, style: context.text.bodySmall),
-            ],
+            if (more.isNotEmpty)
+              Padding(
+                padding: const EdgeInsets.only(top: 3),
+                child: InParts(wholeTimes(more), style: context.text.bodySmall!, align: align),
+              ),
             if (again case (final language, final words)) InLanguage(language, words, align: align),
-            if (whom.isNotEmpty) Text(whom, textAlign: align, style: context.text.bodySmall),
             if (onToday case final back?)
               Padding(
-                padding: const EdgeInsets.only(top: 2),
-                child: Pressable(
-                  onTap: back,
-                  shape: const StadiumBorder(),
-                  child: ConstrainedBox(
-                    constraints: const BoxConstraints(minHeight: 48),
-                    child: Align(
-                      widthFactor: 1,
-                      heightFactor: 1,
-                      alignment: Alignment.centerLeft,
-                      child: Text(
-                        'Back to today',
-                        style: context.text.labelLarge!.copyWith(color: pal.primaryText),
-                      ),
-                    ),
-                  ),
-                ),
+                padding: const EdgeInsets.only(top: 10),
+                child: SmallButton('Today', icon: Icons.today_rounded, onPressed: back),
               ),
           ],
         ),

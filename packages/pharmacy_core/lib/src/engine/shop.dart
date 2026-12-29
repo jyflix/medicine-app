@@ -343,7 +343,7 @@ extension ShopWork on Engine {
         .all(Col.prescriptions)
         .where((p) => p.userId == me.id && p.status == RxStatus.pending);
     if (waiting.length >= 10) {
-      Engine._refuse('too-many', 'We are still checking 10 of yours. Please wait for those first.');
+      Engine._refuse('too-many', '10 of yours are under review. Wait for those first.');
     }
     final rx = _put(
       Col.prescriptions,

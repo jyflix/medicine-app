@@ -222,8 +222,8 @@ void main() {
     tester,
   ) async {
     await film.roll(900);
-    await film.tap(find.text('Take now').first, then: 2200);
-    await film.tap(find.text('Take now').first, then: 2800);
+    await film.tap(said('Take Metformin 500'), then: 2200);
+    await film.tap(said('Take Telmisartan 40'), then: 2800);
   });
 
   scene(

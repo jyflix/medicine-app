@@ -429,8 +429,8 @@ void main() {
         [
           (
             'cust',
-            'Metformin is running out',
-            '5 left at home. Order a refill now.',
+            'Metformin is running low',
+            '5 left. Add it to your basket.',
             Paths.product('para'),
           ),
         ],
@@ -472,7 +472,7 @@ void main() {
     test('says so when the last ones are gone', () async {
       final r = await me.saveReminder(reminder(left: 2, dose: '2 tablets', refillAt: 0));
       await take(r, 15);
-      expect(notices().single.body, 'None left at home. Order a refill now.');
+      expect(notices().single.body, 'None left. Add it to your basket.');
     });
 
     test('does not lead to a product that is off sale', () async {
@@ -744,7 +744,7 @@ void main() {
       final n = notices().single;
       expect(
         (n.userId, n.title, n.route),
-        ('cust', 'Time to refill Sugar and pressure', Paths.customerCare),
+        ('cust', 'Refill due: Sugar and pressure', Paths.customerCare),
       );
       expect(kept(p.id).nextOn, DateTime(2026, 7, 17));
       for (var hour = 9; hour < 24; hour++) {

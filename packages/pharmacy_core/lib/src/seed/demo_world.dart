@@ -2098,9 +2098,9 @@ final class _Builder {
     _notice(
       demoCustomerId,
       NoticeKind.reminder,
-      '${sugar.medicine} is running out',
+      '${sugar.medicine} is running low',
       _after(_ago(1, 20, 30), 1, 20),
-      body: '${sugar.stockLeft} left at home. Order a refill now.',
+      body: '${sugar.stockLeft} left. Add it to your basket.',
       route: Paths.product(sugar.productId!),
     );
 

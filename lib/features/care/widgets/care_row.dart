@@ -1,109 +1,91 @@
-import 'dart:math' as math;
-
 import 'package:material_ui/material_ui.dart';
 
 import '../../../core/kit.dart';
-import '../../common/layout.dart';
+import '../../common/one_line.dart';
+import 'letters.dart';
 
-/// A [PanelRow] with a picture and a control, in which the name of a medicine is never broken
-/// in the middle. Where there is too little room for it, on a small phone or with large
-/// letters, first the picture goes and then the control moves under the words.
+/// A row about a medicine, a plan or a prescription: its picture, its name on one line, the one
+/// thing to know about it right below, and something to do on the right.
+///
+/// It has the same shape at every text size of the app: a name that is too long for its line gets
+/// a little smaller before anything moves.
 class CareRow extends StatelessWidget {
   const CareRow({
     super.key,
     required this.picture,
     required this.title,
-    required this.subtitle,
+    this.under = const [],
     this.onTap,
     this.control,
-    this.room = 0,
-    this.alike = '',
+    this.quiet = false,
   });
 
   final Widget picture;
-  final String title, subtitle;
+  final String title;
+
+  /// Below the name, from top to bottom.
+  final List<Widget> under;
   final VoidCallback? onTap;
 
-  /// Replaces the arrow on the right, and takes about this much [room].
+  /// Replaces the arrow on the right. It comes with its own distance from the edge of the panel,
+  /// so that a round one can be larger to touch than to look at.
   final Widget? control;
-  final double room;
 
-  /// The [longestWord] in the rows around this one, so that all of them look the same.
-  final String alike;
+  /// Not in use at the moment, such as a reminder that is paused.
+  final bool quiet;
 
-  /// The longest word in [titles], for [alike].
-  static String longestWord(Iterable<String> titles) => titles
-      .expand((title) => title.split(' '))
-      .fold('', (longest, word) => word.length > longest.length ? word : longest);
+  /// From the edge of the panel to the words and pictures, and from the words to the control.
+  static const side = 18.0, apart = Gap.s;
 
   @override
-  Widget build(BuildContext context) => LayoutBuilder(
-    builder: (context, box) {
-      // As wide as the longest word, because lines only break between them.
-      double widest(String words, TextStyle? style) {
-        final painter = TextPainter(
-          text: TextSpan(text: words, style: style),
-          textDirection: Directionality.of(context),
-          textScaler: MediaQuery.textScalerOf(context),
-        )..layout();
-        final width = painter.minIntrinsicWidth;
-        painter.dispose();
-        return width;
-      }
-
-      final small = context.text.bodySmall;
-      final longest = math.max(
-        widest('$title $alike', context.text.titleMedium),
-        widest(this.subtitle, small),
-      );
-      final whole = box.maxWidth - 2 * 18;
-      final free = whole - (control == null ? 28 : room + 12);
-      final pictured = longest < free - 62, below = longest >= free;
-      final line = below
-          ? whole
-          : pictured
-          ? free - 62
-          : free;
-      final subtitle = wholeTimes(tied(context, this.subtitle, small!, line));
-      if (!below) {
-        return PanelRow(
-          leading: pictured ? picture : null,
-          title: title,
-          subtitle: subtitle,
-          trailing: control,
-          onTap: onTap,
-        );
-      }
-      return Pressable(
-        onTap: onTap,
-        depth: 0.985,
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 14),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(title, style: context.text.titleMedium),
-              Text(subtitle, style: context.text.bodySmall),
-              const SizedBox(height: 10),
-              Row(
-                spacing: 12,
-                children: [
-                  picture,
-                  Expanded(
-                    child: FittedBox(
-                      fit: BoxFit.scaleDown,
-                      alignment: Alignment.centerRight,
-                      child:
-                          control ??
-                          Icon(Icons.chevron_right_rounded, color: context.pal.muted, size: 22),
-                    ),
-                  ),
-                ],
-              ),
-            ],
-          ),
+  Widget build(BuildContext context) {
+    final pal = context.pal;
+    final end =
+        control ??
+        (onTap == null
+            ? const SizedBox(width: side)
+            : Padding(
+                padding: const EdgeInsets.only(right: side),
+                child: Icon(Icons.chevron_right_rounded, color: pal.muted, size: 22),
+              ));
+    final words = Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        OneLine(
+          title,
+          style: context.text.titleMedium!.copyWith(color: quiet ? pal.muted : pal.ink),
         ),
-      );
-    },
-  );
+        ...under,
+      ],
+    );
+    final row = context.largeLetters
+        ? Padding(
+            padding: const EdgeInsets.fromLTRB(side, 14, 0, 14),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              spacing: Gap.s,
+              children: [
+                Row(children: [picture, const Spacer(), end]),
+                Padding(
+                  padding: const EdgeInsets.only(right: side),
+                  child: words,
+                ),
+              ],
+            ),
+          )
+        : Padding(
+            padding: const EdgeInsets.fromLTRB(side, 12, 0, 12),
+            child: Row(
+              children: [
+                picture,
+                const SizedBox(width: 14),
+                Expanded(child: words),
+                const SizedBox(width: apart),
+                end,
+              ],
+            ),
+          );
+    return onTap == null ? row : Pressable(onTap: onTap, depth: 0.985, child: row);
+  }
 }

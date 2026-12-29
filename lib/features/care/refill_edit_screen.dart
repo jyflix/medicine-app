@@ -10,12 +10,13 @@ import '../common/doses.dart';
 import '../common/form_parts.dart';
 import '../common/leave_guard.dart';
 import '../common/pickers.dart';
-import '../common/removals.dart';
 import 'widgets/basket_button.dart';
 import 'widgets/care_row.dart';
 import 'widgets/care_sections.dart';
 import 'widgets/coming_dates.dart';
+import 'widgets/delete_button.dart';
 import 'widgets/living_panel.dart';
+import 'widgets/pack_row.dart';
 
 /// A basket that is needed again and again: what is in it and how often. The app reminds and
 /// fills the basket, and the person orders.
@@ -107,18 +108,14 @@ class _EditorState extends ConsumerState<_Editor> {
   }
 
   Future<void> _choose() async {
-    final items = await pickProducts(
-      context,
-      start: _draft.items,
-      title: 'What do you need each time?',
-    );
+    final items = await pickProducts(context, start: _draft.items);
     if (items != null && mounted) _change(_draft.copyWith(items: items));
   }
 
   Future<void> _otherDays() async {
     final days = await showAppSheet<int>(
       context,
-      title: 'Every how many days?',
+      title: 'Repeat every',
       builder: (_) => _DaysSheet(_draft.everyDays),
     );
     if (days != null && mounted) _every(days);
@@ -147,7 +144,7 @@ class _EditorState extends ConsumerState<_Editor> {
       context,
       ref,
       first: _isNew,
-      next: saved.active ? 'Saved. We remind you $when.' : 'Saved and paused',
+      next: saved.active ? 'Saved. Reminder $when' : 'Saved and paused',
     );
     if (!mounted || !isOnTop(context)) return;
     setState(() => _touched = false);
@@ -162,21 +159,10 @@ class _EditorState extends ConsumerState<_Editor> {
 
   void _leave() => context.canPop() ? context.pop() : context.go(Paths.customerCare);
 
-  void _delete() {
-    final api = ref.read(apiProvider), id = widget.start.id;
-    deleteWithUndo(
-      context,
-      ref,
-      id: id,
-      said: '${widget.start.title} deleted',
-      delete: () => api.deleteRefill(id),
-    );
-    _leave();
-  }
-
   @override
   Widget build(BuildContext context) {
     final now = ref.watch(clockProvider)(), empty = _draft.items.isEmpty;
+    final api = ref.watch(apiProvider), id = widget.start.id;
     return LeaveGuard(
       fields: [_title],
       dirty: () => _touched || _title.text != widget.start.title,
@@ -184,7 +170,19 @@ class _EditorState extends ConsumerState<_Editor> {
         key: _form,
         child: AppPage(
           title: _isNew ? 'New refill plan' : 'Refill plan',
-          actions: [if (!_isNew) const BasketButton()],
+          // Nobody should be afraid that something is ordered by itself.
+          subtitle: _isNew ? 'We remind you, you order' : null,
+          actions: _isNew
+              ? const []
+              : [
+                  DeleteButton(
+                    what: 'Refill plan',
+                    id: id,
+                    delete: () => api.deleteRefill(id),
+                    onLeave: _leave,
+                  ),
+                  const BasketButton(),
+                ],
           // The next step is always the button at the bottom.
           bottom: CapsuleButton(
             step: empty,
@@ -197,15 +195,6 @@ class _EditorState extends ConsumerState<_Editor> {
             Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                Semantics(
-                  container: true,
-                  child: Text(
-                    'On the day we remind you, and one tap fills your basket. '
-                    'Nothing is ordered until you do it.',
-                    style: context.text.bodyMedium!.copyWith(color: context.pal.muted),
-                  ),
-                ),
-                const SizedBox(height: Gap.xl),
                 Swap(
                   alignment: Alignment.topCenter,
                   child: empty
@@ -221,7 +210,7 @@ class _EditorState extends ConsumerState<_Editor> {
                   const SizedBox(height: Gap.m),
                   Builder(
                     builder: (context) => CapsuleButton(
-                      label: 'Add all to basket now',
+                      label: 'Add to basket',
                       icon: Icons.shopping_basket_outlined,
                       tone: ButtonTone.soft,
                       onPressed: () => fillBasket(context, ref, _draft.items).ignore(),
@@ -242,7 +231,7 @@ class _EditorState extends ConsumerState<_Editor> {
                   ),
                 ),
                 Ask(
-                  'When?',
+                  'Next dates',
                   child: ComingDates(
                     next: _draft.nextOn,
                     every: _draft.everyDays,
@@ -252,7 +241,7 @@ class _EditorState extends ConsumerState<_Editor> {
                 ),
                 const SizedBox(height: Gap.xl),
                 AppField(
-                  label: 'Name of the plan',
+                  label: 'Plan name',
                   hint: 'Regular medicines',
                   icon: Icons.label_outline_rounded,
                   controller: _title,
@@ -267,14 +256,11 @@ class _EditorState extends ConsumerState<_Editor> {
                       SwitchRow(
                         icon: Icons.notifications_active_outlined,
                         title: 'Remind me',
-                        subtitle: _draft.active ? 'On the day, in the morning.' : 'Paused',
                         value: _draft.active,
                         onChanged: (on) => _change(_draft.copyWith(active: on)),
                       ),
                     ],
                   ),
-                  const SizedBox(height: Gap.xl),
-                  RemoveRow('Delete plan', onTap: _delete),
                 ],
               ],
             ),
@@ -299,28 +285,33 @@ class _StartFrom extends ConsumerWidget {
         children: [
           PanelRow(
             icon: Icons.event_repeat_rounded,
-            title: 'What do you buy every month?',
-            subtitle: 'Choose the products once, and the next time takes one tap.',
+            title: 'No products yet',
+            subtitle: 'Choose what you buy often',
           ),
         ],
       );
     }
-    final longest = CareRow.longestWord(orders.map((entry) => entry.$1.summary));
     return Ask(
-      'Start from a past order',
+      'From a past order',
       top: 0,
       child: PanelGroup(
         children: [
           for (final (order, items) in orders)
             CareRow(
-              picture: PackStack(items, size: 46),
-              alike: longest,
-              title: order.summary,
-              subtitle: switch (dayLabel(order.createdAt, now)) {
-                final day && ('Today' || 'Yesterday') => 'Ordered ${day.toLowerCase()}',
-                final day => 'Ordered on $day',
-              },
+              picture: PackStack(items, size: 52),
+              title: order.lines.firstWhere((l) => l.productId == items.first.productId).name,
+              under: [
+                Text(
+                  '${count(items.length, 'product')}, '
+                  '${midSentence(dayLabel(order.createdAt, now))}',
+                  style: context.text.bodySmall,
+                ),
+              ],
               onTap: () => onChosen(order, items),
+              control: const Padding(
+                padding: EdgeInsets.only(left: Gap.xs, right: CareRow.side),
+                child: IconWell(Icons.add_rounded, size: 40),
+              ),
             ),
         ],
       ),
@@ -360,53 +351,39 @@ class _Contents extends ConsumerWidget {
       for (final i in items)
         if (ref.row(Col.products, i.productId) case final p?) (product: p, qty: i.qty),
     ];
-    final total = priced.fold(Money.zero, (sum, i) => sum + i.product.price * i.qty);
-    final longest = CareRow.longestWord(priced.map((i) => i.product.name));
+    final total = priced
+        .where((i) => i.product.active)
+        .fold(Money.zero, (sum, i) => sum + i.product.price * i.qty);
     void set(String id, int qty) => onChanged([
       for (final i in items)
         if (i.productId != id) i else if (qty > 0) CartItem(productId: id, qty: qty),
     ]);
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        LivingPanel(
-          rows: [
-            for (final (:product, :qty) in priced)
-              CareRow(
-                key: ValueKey(product.id),
-                picture: MedicineArt.product(product, size: 46),
-                alike: longest,
-                title: product.name,
-                subtitle: product.active ? product.pack : 'Not sold any more',
-                onTap: () => context.push<void>(Paths.product(product.id)).ignore(),
-                room: 104,
-                control: QuantityStepper(
-                  small: true,
-                  name: product.name,
-                  value: qty,
-                  max: product.roomBeside(priced),
-                  onChanged: (qty) => set(product.id, qty),
-                  onFull: () => Toast.show(context, product.limitBeside(priced), tone: Tone.warn),
-                ),
-              ),
-            PanelRow(
-              key: const ValueKey('more'),
-              icon: Icons.add_rounded,
-              title: 'Add more',
-              onTap: onAdd,
-            ),
-          ],
-        ),
-        Padding(
-          padding: const EdgeInsets.fromLTRB(18, Gap.s, 18, 0),
-          child: Semantics(
-            container: true,
-            child: Text(
-              'About $total each time, at today\'s prices.',
-              style: context.text.bodySmall,
+    return LivingPanel(
+      rows: [
+        for (final (:product, :qty) in priced)
+          PackRow(
+            key: ValueKey(product.id),
+            product: product,
+            pack: product.active ? product.pack : 'No longer sold',
+            price: product.active ? product.price * qty : null,
+            onTap: () => context.push<void>(Paths.product(product.id)).ignore(),
+            stepper: QuantityStepper(
+              small: true,
+              name: product.name,
+              value: qty,
+              max: product.roomBeside(priced),
+              onChanged: (qty) => set(product.id, qty),
+              onFull: () => Toast.show(context, product.limitBeside(priced), tone: Tone.warn),
             ),
           ),
+        PanelRow(
+          key: const ValueKey('more'),
+          icon: Icons.add_rounded,
+          title: 'Add products',
+          onTap: onAdd,
         ),
+        // Prices may change until the day.
+        PanelRow(key: const ValueKey('total'), title: 'Estimated total', value: '$total'),
       ],
     );
   }
@@ -473,7 +450,7 @@ class _DaysSheetState extends State<_DaysSheet> {
         ],
       ),
       const SizedBox(height: Gap.xl),
-      CapsuleButton(label: 'Every $_days days', onPressed: () => Navigator.pop(context, _days)),
+      CapsuleButton(label: 'Save', onPressed: () => Navigator.pop(context, _days)),
     ],
   );
 }

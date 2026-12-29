@@ -68,8 +68,8 @@ class _RxStampState extends State<RxStamp> with SingleTickerProviderStateMixin {
   Widget build(BuildContext context) {
     final (words, ink, icon) = switch (widget) {
       RxStamp(approved: true) => ('Approved', context.pal.good, Icons.check_rounded),
-      RxStamp(isMissing: true) => ('Not on it', context.pal.warn, Icons.search_off_rounded),
-      _ => ('Not accepted', context.pal.bad, Icons.close_rounded),
+      RxStamp(isMissing: true) => ('Not found', context.pal.warn, Icons.search_off_rounded),
+      _ => ('Rejected', context.pal.bad, Icons.close_rounded),
     };
     final face = _Face(words, ink: ink, icon: icon);
     return Semantics(

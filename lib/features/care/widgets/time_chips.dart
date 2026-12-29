@@ -26,7 +26,7 @@ class TimeChips extends StatelessWidget {
     final picked = await pickMinute(context, old ?? _likely);
     if (picked == null || picked == old || !context.mounted) return;
     if (times.contains(picked)) {
-      Toast.show(context, '${minuteLabel(picked)} is there already.', tone: Tone.warn);
+      Toast.show(context, '${minuteLabel(picked)} is already added', tone: Tone.warn);
       return;
     }
     Haptics.tick();
@@ -116,7 +116,7 @@ class TimeChips extends StatelessWidget {
           ),
         if (times.length < _most)
           chip(
-            label: 'Add a time',
+            label: 'Add time',
             onTap: () => _set(context),
             child: Row(
               mainAxisSize: MainAxisSize.min,
@@ -124,7 +124,7 @@ class TimeChips extends StatelessWidget {
               children: [
                 Icon(Icons.add_rounded, size: 19, color: pal.primaryText),
                 Flexible(
-                  child: Text('Add a time', style: words.copyWith(color: pal.primaryText)),
+                  child: Text('Add time', style: words.copyWith(color: pal.primaryText)),
                 ),
               ],
             ),

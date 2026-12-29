@@ -13,11 +13,11 @@ import '../common/every_minute.dart';
 import '../common/form_parts.dart';
 import '../common/on_paper.dart';
 import '../common/order_choice.dart';
-import '../common/removals.dart';
 import '../common/rx_stamp.dart';
 import 'new_prescription_screen.dart';
 import 'reminder_edit_screen.dart';
 import 'widgets/basket_button.dart';
+import 'widgets/delete_button.dart';
 import 'widgets/rx_look.dart';
 import 'widgets/rx_medicines.dart';
 import 'widgets/rx_pages.dart';
@@ -36,7 +36,7 @@ class PrescriptionScreen extends ConsumerWidget {
       return GonePage(
         title: 'Prescription',
         what: 'This prescription',
-        back: 'See your prescriptions',
+        back: 'See prescriptions',
         onBack: () => context.canPop() ? context.pop() : context.go(Paths.customerPrescriptions),
       );
     }
@@ -116,6 +116,7 @@ class _PaperState extends ConsumerState<_Paper> with SingleTickerProviderStateMi
         ? const <Order>[]
         : [...orders.where((o) => o.status == OrderStatus.placed)];
     final open = ref.watch(toRemindProvider((rxId: rx.id, who: _who(ref.watch(meProvider)))));
+    final api = ref.watch(apiProvider);
     // When the medicines have just been ordered, taking them comes next. A month later it is
     // ordering them again.
     final starts = orders.any((o) => daysBetween(o.timeOf(o.status) ?? o.updatedAt, now) < 7)
@@ -123,8 +124,19 @@ class _PaperState extends ConsumerState<_Paper> with SingleTickerProviderStateMi
         : 0;
     return AppPage(
       title: rx.patientName,
-      subtitle: rx.doctorName.isEmpty ? 'Prescription' : 'From ${rx.doctorName}',
-      actions: const [BasketButton()],
+      subtitle: rx.doctorName.isEmpty ? null : rx.doctorName,
+      actions: [
+        // The shop has to keep what it handed medicines out on.
+        if (orders.isEmpty)
+          DeleteButton(
+            what: 'Prescription',
+            id: rx.id,
+            delete: () => api.deletePrescription(rx.id),
+            onLeave: () =>
+                context.canPop() ? context.pop() : context.go(Paths.customerPrescriptions),
+          ),
+        const BasketButton(),
+      ],
       bottom: _action(medicines.basket, answered: answered, starts: starts),
       gap: 0,
       children: [
@@ -152,7 +164,7 @@ class _PaperState extends ConsumerState<_Paper> with SingleTickerProviderStateMi
               line: _story,
               now: now,
               orders: [for (final o in held) o.number],
-              soon: checkedWhen(ref.watch(shopProvider), now),
+              soon: reviewWhen(ref.watch(shopProvider), now),
             ),
           ),
         ),
@@ -165,8 +177,8 @@ class _PaperState extends ConsumerState<_Paper> with SingleTickerProviderStateMi
                 : [
                     const SizedBox(height: Gap.m),
                     Text(
-                      'You can order on it already. The pharmacist checks it before anything is '
-                      'packed.',
+                      'You can order while we review it',
+                      textAlign: TextAlign.center,
                       style: context.text.bodySmall,
                     ),
                   ],
@@ -174,16 +186,13 @@ class _PaperState extends ConsumerState<_Paper> with SingleTickerProviderStateMi
         ),
         if (rx.note.isNotEmpty) ...[
           const SizedBox(height: Gap.xl),
-          const SectionTitle('What you wrote'),
-          const SizedBox(height: Gap.s),
-          Text(rx.note, style: context.text.bodyMedium!.copyWith(color: context.pal.muted)),
+          const SectionTitle('Your note'),
+          const SizedBox(height: Gap.m),
+          Panel(child: Text(rx.note, style: context.text.bodyMedium)),
         ],
-        const SizedBox(height: Gap.xl),
-        // The shop has to keep what it handed medicines out on.
-        if (orders.isEmpty)
-          RemoveRow('Delete prescription', onTap: _delete)
-        else ...[
-          const SectionTitle('Ordered on it'),
+        if (orders.isNotEmpty) ...[
+          const SizedBox(height: Gap.xl),
+          const SectionTitle('Orders'),
           const SizedBox(height: Gap.m),
           PanelGroup(
             children: [
@@ -195,13 +204,16 @@ class _PaperState extends ConsumerState<_Paper> with SingleTickerProviderStateMi
                 ),
             ],
           ),
-          const SizedBox(height: Gap.s),
-          Text(
-            rx.status == RxStatus.rejected && held.isNotEmpty
-                ? 'You can delete this one after you have sent a new photo.'
-                : 'The pharmacy has to keep this prescription.',
-            style: context.text.bodySmall,
-          ),
+          // Somebody may look for a way to delete it.
+          if (rx.status != RxStatus.rejected || held.isEmpty)
+            Padding(
+              padding: const EdgeInsets.only(top: Gap.m),
+              child: Text(
+                'The pharmacy has to keep this prescription',
+                textAlign: TextAlign.center,
+                style: context.text.bodySmall,
+              ),
+            ),
         ],
       ],
     );
@@ -219,7 +231,7 @@ class _PaperState extends ConsumerState<_Paper> with SingleTickerProviderStateMi
       ],
       if (!medicines.isEmpty) ...[
         const SizedBox(height: Gap.xl),
-        const SectionTitle('Your medicines'),
+        const SectionTitle('Medicines'),
         const SizedBox(height: Gap.m),
         RxMedicineRows(
           medicines,
@@ -234,14 +246,18 @@ class _PaperState extends ConsumerState<_Paper> with SingleTickerProviderStateMi
         const SizedBox(height: Gap.m),
         PanelGroup(
           children: [
-            if (written.isNotEmpty && starts == 0) StartRow(rx, written.length),
+            if (written.isNotEmpty && starts == 0)
+              PanelRow(
+                icon: Icons.alarm_add_rounded,
+                title: startWords(written.length),
+                onTap: () => openStart(context, rx),
+              ),
             if (others.isNotEmpty)
               PanelRow(
                 icon: Icons.alarm_add_rounded,
                 title: others.length == medicines.found.length
-                    ? 'Set reminders for these'
-                    : 'Set reminders for the rest',
-                subtitle: 'One after another, each with its own times.',
+                    ? 'Set reminders'
+                    : 'Set ${others.length} more ${others.length == 1 ? 'reminder' : 'reminders'}',
                 onTap: () => _remind(others).ignore(),
               ),
           ],
@@ -251,7 +267,7 @@ class _PaperState extends ConsumerState<_Paper> with SingleTickerProviderStateMi
   }
 
   /// The one thing to do next. It is the same button all the time, also when the answer comes in
-  /// while somebody looks. Until then there is no need for anything, so it is a quiet one.
+  /// while somebody looks.
   Widget _action(List<PricedItem> items, {required bool answered, required int starts}) => Builder(
     builder: (button) {
       if (answered && starts > 0) {
@@ -265,7 +281,7 @@ class _PaperState extends ConsumerState<_Paper> with SingleTickerProviderStateMi
       if (answered && !rx.usableOn(now)) {
         return CapsuleButton(
           step: 'again',
-          label: rx.status == RxStatus.rejected ? 'Send a new photo' : 'Add a new prescription',
+          label: rx.status == RxStatus.rejected ? 'Upload new photo' : 'Upload prescription',
           icon: Icons.add_a_photo_outlined,
           onPressed: () => addPrescription(context, instead: rx),
         );
@@ -273,9 +289,8 @@ class _PaperState extends ConsumerState<_Paper> with SingleTickerProviderStateMi
       if (items.isEmpty) {
         return CapsuleButton(
           step: 'find',
-          label: 'Add its medicines',
-          icon: Icons.search_rounded,
-          tone: answered ? ButtonTone.primary : ButtonTone.soft,
+          label: 'Add medicines',
+          icon: Icons.add_rounded,
           onPressed: () {
             _orderOn();
             context.push<void>(Paths.search).ignore();
@@ -286,14 +301,14 @@ class _PaperState extends ConsumerState<_Paper> with SingleTickerProviderStateMi
       if (items.every((i) => (basket.items[i.product.id] ?? 0) >= i.qty)) {
         return CapsuleButton(
           step: 'go',
-          label: 'Go to your basket',
+          label: 'Go to basket',
           icon: Icons.shopping_basket_outlined,
           onPressed: () => context.push<void>(Paths.cart).ignore(),
         );
       }
       return CapsuleButton(
         step: 'fill',
-        label: 'Add all to basket',
+        label: 'Add to basket',
         trailing: '${items.fold(Money.zero, (sum, i) => sum + i.product.price * i.qty)}',
         onPressed: () {
           _orderOn();
@@ -330,18 +345,6 @@ class _PaperState extends ConsumerState<_Paper> with SingleTickerProviderStateMi
     if (made > 1 && mounted) {
       Toast.show(context, '${count(made, 'reminder')} set', tone: Tone.good);
     }
-  }
-
-  void _delete() {
-    final api = ref.read(apiProvider);
-    deleteWithUndo(
-      context,
-      ref,
-      id: rx.id,
-      said: 'Prescription deleted',
-      delete: () => api.deletePrescription(rx.id),
-    );
-    context.canPop() ? context.pop() : context.go(Paths.customerPrescriptions);
   }
 }
 

@@ -60,18 +60,12 @@ extension DoseFacts on Dose {
   DayPart get part => DayPart.of(dueAt.hour * 60 + dueAt.minute);
 
   /// "Taken at 8:04 am". Somebody who ticks a dose off much later may well have taken it on
-  /// time, so then this says when it was marked.
-  String get outcome {
-    final log = this.log;
-    if (log == null) return '';
-    if (log.state == DoseState.skipped) return 'Skipped';
-    final time = clockLabel(log.at);
-    return switch (timing(log.at)) {
-      Timing.early => 'Taken early at $time',
-      Timing.due => 'Taken at $time',
-      Timing.late => dayOf(log.at) == dayOf(dueAt) ? 'Marked taken at $time' : 'Marked taken later',
-    };
-  }
+  /// time, so then this names no time.
+  String get outcome => switch (log) {
+    null => '',
+    final log when log.state == DoseState.skipped => 'Skipped',
+    final log => timing(log.at) == Timing.late ? 'Taken' : 'Taken at ${clockLabel(log.at)}',
+  };
 }
 
 /// The doses of [day], soonest first. [logs] are the ones ticked off that day, by reminder.
@@ -140,11 +134,19 @@ String unitOf(DosageForm form) => switch (form) {
   _ => 'dose',
 };
 
+/// "2 days left".
+String lastsWords(Reminder r) => switch (r.daysLeft) {
+  null => '',
+  _ when r.stockLeft == 0 => 'None left',
+  0 => 'Runs out today',
+  final days => '${count(days, 'day')} left',
+};
+
 /// "6 tablets left, about 3 days".
 String stockWords(Reminder r) {
   final left = r.stockLeft;
   if (left == null) return '';
-  if (left == 0) return 'None left at home';
+  if (left == 0) return 'None left';
   final days = r.daysLeft!;
   return '${count(left, unitOf(r.form))} left, '
       '${days == 0 ? 'less than a day' : 'about ${count(days, 'day')}'}';
@@ -203,15 +205,30 @@ String scheduleWords(Reminder r) => r.weekdays.isEmpty || r.weekdays.length == 7
     ? timesWords(r.times)
     : '${daysWords(r.weekdays)} at ${timesWords(r.times)}';
 
-/// Why a reminder is quiet, or what else there is to know about it. Often nothing.
-String standing(Reminder r, DateTime today) {
-  final end = r.endsOn;
-  if (end != null && end.isBefore(today)) return 'Ended on ${dateLabel(end, today)}';
-  if (!r.active) return 'Paused';
-  if (r.startsOn.isAfter(today)) return 'Starts on ${dateLabel(r.startsOn, today)}';
-  if (r.needsRefill) return stockWords(r);
-  return end == null ? '' : 'Until ${dateLabel(end, today)}';
+/// When [r] is due in a few words, for a list: "8:30 am, 8:30 pm", "4 times a day",
+/// "Sun, 1:30 pm", "3 days a week, 8 am".
+String rhythmWords(Reminder r) {
+  final days = switch (r.weekdays) {
+    [] || [1, 2, 3, 4, 5, 6, 7] => '',
+    [1, 2, 3, 4, 5] => 'Mon to Fri',
+    [6, 7] => 'Weekends',
+    final some when some.length > 2 => '${some.length} days a week',
+    final some => some.map(weekdayShort).join(', '),
+  };
+  final times = switch (r.times.length) {
+    final many when many > (days.isEmpty ? 2 : 1) => '$many times${days.isEmpty ? ' a day' : ''}',
+    _ => r.times.map(minuteLabel).join(', '),
+  };
+  return days.isEmpty ? times : '$days, $times';
 }
+
+/// Why a reminder is not running: "Ended 10 Jun", "Starts 21 Jun". Empty for one that is, and for
+/// one that is paused, which its switch shows.
+String standing(Reminder r, DateTime today) => switch (r.endsOn) {
+  final end? when end.isBefore(today) => 'Ended ${dateLabel(end, today)}',
+  _ when r.active && r.startsOn.isAfter(today) => 'Starts ${dateLabel(r.startsOn, today)}',
+  _ => '',
+};
 
 /// "Today, 18 Jun", "Mon, 15 Jun".
 String dayTitle(DateTime day, DateTime now) {
@@ -294,6 +311,13 @@ final remindersProvider = Provider<List<Reminder>>((ref) {
       final byTime = (a.times.firstOrNull ?? 0).compareTo(b.times.firstOrNull ?? 0);
       return byTime != 0 ? byTime : a.medicine.toLowerCase().compareTo(b.medicine.toLowerCase());
     });
+});
+
+/// Whether there is a reminder for somebody else. Then pages say whom a medicine is for. Somebody
+/// who only looks after themselves needs no names.
+final isSharedProvider = Provider<bool>((ref) {
+  final me = ref.watch(meProvider);
+  return me != null && ref.watch(remindersProvider).any((r) => !personOf(me, r.patientId).isMe);
 });
 
 /// Refill plans, the next one due first and paused ones last.

@@ -97,14 +97,14 @@ void main() {
       now: DateTime(2026, 6, 18, 20, 25),
     );
     await shot(tester, 'care_due');
-    await tester.tap(find.text('Take now').first);
+    await tester.tap(find.bySemanticsLabel('Take Metformin 500'));
     await filmstrip(tester, 'care_take', [
       for (final ms in [0, 48, 96, 160, 240, 336, 448, 560, 672, 784, 900, 1050, 1250, 1500]) ms,
       1900,
       2600,
     ], columns: 8);
     await down(tester, app, 160);
-    await tester.tap(find.text('Take now').first);
+    await tester.tap(find.bySemanticsLabel('Take Telmisartan 40'));
     await filmstrip(tester, 'care_take_last', [
       for (final ms in [0, 80, 160, 240, 336, 448, 560, 672, 784, 900, 1050, 1250, 1500]) ms,
       1900,
@@ -136,7 +136,7 @@ void main() {
 
   testWidgets('sending a prescription', (tester) async {
     final app = await startApp(tester, role: Role.customer, path: Paths.customerPrescriptions);
-    await tester.tap(find.text('Add a prescription'));
+    await tester.tap(find.text('Upload prescription'));
     await app.settle();
     Future<void> add(String button, int sample) async {
       await tester.tap(find.text(button).last);
@@ -146,11 +146,11 @@ void main() {
       await app.settle();
     }
 
-    await add('Add a photo', 1);
+    await add('Use a sample', 1);
     await shot(tester, 'care_prescription_page');
-    await add('Add a page', 2);
+    await add('Add page', 2);
     await shot(tester, 'care_prescription_pages');
-    await tester.tap(find.text('Send to the pharmacist'));
+    await tester.tap(find.text('Upload'));
     await filmstrip(tester, 'care_send', [for (var ms = 0; ms <= 1500; ms += 100) ms], columns: 8);
     await app.settle();
     await shot(tester, 'care_prescription_sent');
@@ -187,7 +187,7 @@ void main() {
       1900,
     ], columns: 8);
     await app.settle();
-    await tester.tap(find.text('Add all to basket'));
+    await tester.tap(find.text('Add to basket'));
     await filmstrip(tester, 'care_add_all', [0, 100, 200, 350, 500, 700, 900, 1300], columns: 8);
   });
 
@@ -294,8 +294,10 @@ void main() {
     final app = await startApp(tester, role: Role.customer, path: Paths.reminders);
     await tester.tap(find.text('Telmisartan 40'));
     await app.settle();
-    await down(tester, app, 3000);
-    await tester.tap(find.text('Delete reminder'));
+    await tester.tap(find.bySemanticsLabel('Delete reminder'));
+    await app.settle();
+    await shot(tester, 'care_delete');
+    await tester.tap(find.text('Delete'));
     await app.settle();
     await tester.tap(find.text('Undo'));
     await filmstrip(tester, 'care_undo', [0, 60, 120, 200, 300, 420, 560, 800], columns: 8);

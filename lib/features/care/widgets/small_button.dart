@@ -4,9 +4,18 @@ import '../../../core/kit.dart';
 
 /// A small button for a row that can be tapped itself, or for a place beside other buttons.
 class SmallButton extends StatelessWidget {
-  const SmallButton(this.label, {super.key, this.expand = false, required this.onPressed});
+  const SmallButton(
+    this.label, {
+    super.key,
+    this.icon,
+    this.tone = ButtonTone.soft,
+    this.expand = false,
+    required this.onPressed,
+  });
 
   final String label;
+  final IconData? icon;
+  final ButtonTone tone;
 
   /// As wide as there is room, instead of as wide as its words.
   final bool expand;
@@ -18,9 +27,10 @@ class SmallButton extends StatelessWidget {
     container: true,
     child: CapsuleButton(
       label: label,
+      icon: icon,
       small: true,
       expand: expand,
-      tone: ButtonTone.soft,
+      tone: tone,
       onPressed: onPressed,
     ),
   );

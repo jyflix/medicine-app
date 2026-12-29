@@ -180,6 +180,47 @@ void main() {
       });
     }
 
+    testWidgets('a round one is as wide as a finger needs, and opens when it counts', (
+      tester,
+    ) async {
+      final seen = <int>[], it = find.byType(QuantityStepper);
+      await tester.pumpWidget(
+        host(
+          Holder(
+            0,
+            seen: seen,
+            (value, change) => QuantityStepper(
+              value: value,
+              small: true,
+              round: true,
+              name: 'Dolo 650',
+              onChanged: change,
+            ),
+          ),
+        ),
+      );
+      expect(tester.getSize(it), const Size.square(48));
+      for (final (at, size) in [
+        (plus, QuantityStepper.sizeOf(small: true)),
+        (minus, const Size.square(48)),
+      ]) {
+        var width = tester.getSize(it).width;
+        final opens = size.width > width;
+        await tester.tapAt(at(tester));
+        await tester.pump();
+        // In steps that also paint the moments when there is not yet room for both halves.
+        for (var ms = 0; ms < 120; ms += 4) {
+          await tester.pump(const Duration(milliseconds: 4));
+          final next = tester.getSize(it).width;
+          expect(opens ? next >= width : next <= width, isTrue, reason: 'It goes one way.');
+          width = next;
+        }
+        await tester.pumpAndSettle();
+        expect(tester.getSize(it), size);
+      }
+      expect(seen, [1, 0]);
+    });
+
     testWidgets('a double tap on Add does not take it out again', (tester) async {
       final seen = <int>[];
       await tester.pumpWidget(host(stepper(0, seen)));

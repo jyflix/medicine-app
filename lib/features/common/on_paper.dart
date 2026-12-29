@@ -138,8 +138,8 @@ final startsAfterProvider = Provider.autoDispose.family<(Prescription, int)?, St
   return open == 0 ? null : (rx, open);
 });
 
-/// "Start 3 reminders".
-String startWords(int reminders) => 'Start ${count(reminders, 'reminder')}';
+/// "Set 3 reminders".
+String startWords(int reminders) => 'Set ${count(reminders, 'reminder')}';
 
 /// The page that turns what is written on a prescription into reminders.
 String startRemindersPath(String rxId) => '${Paths.customerPrescription(rxId)}/reminders';
@@ -151,7 +151,7 @@ void openStart(BuildContext context, Prescription rx) =>
 /// [words] with a capital letter at the start.
 String capital(String words) => words.isEmpty ? words : words[0].toUpperCase() + words.substring(1);
 
-/// Offers to start what is written on a prescription and has no reminder yet.
+/// Offers to set what is written on a prescription and has no reminder yet.
 class StartRow extends StatelessWidget {
   const StartRow(this.rx, this.reminders, {super.key});
 
@@ -162,7 +162,7 @@ class StartRow extends StatelessWidget {
   Widget build(BuildContext context) => PanelRow(
     icon: Icons.alarm_add_rounded,
     title: startWords(reminders),
-    subtitle: 'As on the prescription for ${givenNameOf(rx.patientName)}.',
+    subtitle: 'For ${givenNameOf(rx.patientName)}',
     onTap: () => openStart(context, rx),
   );
 }

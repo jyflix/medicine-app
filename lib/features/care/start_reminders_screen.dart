@@ -9,8 +9,10 @@ import '../../core/state/reads.dart';
 import '../common/doses.dart';
 import '../common/form_parts.dart';
 import '../common/on_paper.dart';
+import '../common/one_line.dart';
 import '../common/pickers.dart';
 import 'widgets/care_row.dart';
+import 'widgets/day_list.dart' show SkyMark;
 import 'widgets/day_ring.dart';
 import 'widgets/dose_digits.dart';
 import 'widgets/letters.dart';
@@ -31,9 +33,9 @@ class StartRemindersScreen extends ConsumerWidget {
     final rx = ref.watch(papersProvider).where((rx) => rx.id == id).firstOrNull;
     if (rx != null) return _Start(rx);
     return GonePage(
-      title: 'Your reminders',
+      title: 'Set reminders',
       what: 'This prescription',
-      back: 'See your reminders',
+      back: 'See reminders',
       onBack: () => context.pushReplacement(Paths.reminders),
     );
   }
@@ -216,7 +218,7 @@ class _StartState extends ConsumerState<_Start> with SingleTickerProviderStateMi
     final picked = await pickMinute(context, _times[part]);
     if (picked == null || picked == _times[part] || !mounted) return;
     if (_seats.any((s) => s.part != part && s.at == picked)) {
-      return Toast.show(context, '${minuteLabel(picked)} is there already.', tone: Tone.warn);
+      return Toast.show(context, '${minuteLabel(picked)} is already added', tone: Tone.warn);
     }
     Haptics.tick();
     setState(() => _times = [..._times]..[part] = picked);
@@ -243,28 +245,29 @@ class _StartState extends ConsumerState<_Start> with SingleTickerProviderStateMi
     final who = me == null ? null : personOf(me, _who);
     if (_items.isEmpty) {
       return AppPage(
-        title: 'Your reminders',
+        title: 'Set reminders',
         slivers: [
           SliverFillRemaining(
             hasScrollBody: false,
             child: EmptyState(
               art: const Spot(SpotKind.reminders, size: 170),
-              title: 'Nothing left to start',
-              body: 'What is on this prescription has its reminders already.',
-              action: 'See your reminders',
+              title: 'Reminders already set',
+              body: 'For every medicine on this prescription',
+              action: 'See reminders',
               onAction: () => context.pushReplacement(Paths.reminders),
             ),
           ),
         ],
       );
     }
-    final longest = CareRow.longestWord(_items.map((i) => i.product.name));
     return AppPage(
-      title: who == null || who.isMe ? 'Your reminders' : 'Reminders for ${givenNameOf(who.name)}',
+      title: 'Set reminders',
+      subtitle: who == null || who.isMe ? null : 'For ${givenNameOf(who.name)}',
       controller: _scroll,
       gap: 0,
       bottom: Column(
         mainAxisSize: MainAxisSize.min,
+        spacing: 10,
         children: [
           CapsuleButton(
             step: made,
@@ -273,7 +276,13 @@ class _StartState extends ConsumerState<_Start> with SingleTickerProviderStateMi
             celebrate: false,
             onPressed: made ? _finish : _start,
           ),
-          if (made) RemoveRow('Undo', onTap: () => _undo().ignore()),
+          if (made)
+            CapsuleButton(
+              label: 'Undo',
+              icon: Icons.undo_rounded,
+              tone: ButtonTone.soft,
+              onPressed: () => _undo().ignore(),
+            ),
         ],
       ),
       children: [
@@ -283,24 +292,20 @@ class _StartState extends ConsumerState<_Start> with SingleTickerProviderStateMi
             child: made
                 ? null
                 : Ask(
-                    'Who takes them?',
+                    'Patient',
                     child: PeopleChips(value: _who, onChanged: _choose),
                   ),
           ),
         const SizedBox(height: Gap.xl),
-        const SectionTitle('As on your prescription'),
+        const SectionTitle('Medicines'),
         const SizedBox(height: Gap.m),
         PanelGroup(
           children: [
             for (final item in _items)
-              CareRow(
+              _Written(
+                item,
                 key: ValueKey(item.product.id),
-                picture: MedicineArt.product(item.product, size: 44),
-                alike: longest,
-                title: item.product.name,
-                subtitle: item.words,
-                room: DoseDigits.wide * context.letters,
-                control: DoseDigits(
+                digits: DoseDigits(
                   item.amounts,
                   places: _digitsOf(item),
                   gone: {
@@ -340,11 +345,11 @@ class _StartState extends ConsumerState<_Start> with SingleTickerProviderStateMi
       padding: const EdgeInsets.all(18),
       child: LayoutBuilder(
         builder: (context, box) {
-          final beside = box.maxWidth >= 270 && !context.largeLetters;
+          final beside = !context.largeLetters;
           final ring = DayRing(
             key: _ring,
             size: beside
-                ? (box.maxWidth * 0.5).clamp(136, 200)
+                ? (box.maxWidth * 0.5).clamp(112, 200)
                 : (MediaQuery.sizeOf(context).height * 0.24).clamp(124, 190),
             seats: [for (final (_, seat) in all) seat],
             words: '${count(set, 'dose')} a day',
@@ -367,7 +372,6 @@ class _StartState extends ConsumerState<_Start> with SingleTickerProviderStateMi
                 ? _Times(
                     [for (final part in parts) (part, _times[part])],
                     key: const ValueKey('times'),
-                    across: !beside && !context.largeLetters,
                     onPick: _made == null ? _pick : null,
                   )
                 : Text(
@@ -381,7 +385,7 @@ class _StartState extends ConsumerState<_Start> with SingleTickerProviderStateMi
               ? Row(
                   children: [
                     ring,
-                    const SizedBox(width: 18),
+                    const SizedBox(width: Gap.l),
                     Expanded(child: words),
                   ],
                 )
@@ -397,81 +401,108 @@ class _StartState extends ConsumerState<_Start> with SingleTickerProviderStateMi
     );
   }
 
-  /// "The first one is at 1 pm."
+  /// "First dose at 1 pm".
   String? _firstOf(List<String> ids, DateTime now) {
     final next = [
       for (final r in ref.watch(remindersProvider))
         if (ids.contains(r.id)) ?nextDue(r, now),
     ]..sort();
-    return next.isEmpty ? null : 'The first one is ${wholeTimes(whenWords(next.first, now))}.';
+    return next.isEmpty ? null : 'First dose ${wholeTimes(whenWords(next.first, now))}';
+  }
+}
+
+/// One medicine as it stands on the paper: its digits beside the name, and the same in words
+/// below.
+class _Written extends StatelessWidget {
+  const _Written(this.item, {super.key, required this.digits});
+
+  final OnPaper item;
+  final DoseDigits digits;
+
+  @override
+  Widget build(BuildContext context) {
+    final name = OneLine(item.product.name, style: context.text.titleMedium!);
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: CareRow.side, vertical: 12),
+      child: Row(
+        spacing: 14,
+        children: [
+          if (!context.largeLetters) MedicineArt.product(item.product, size: 48),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                if (context.largeLetters) ...[
+                  name,
+                  digits,
+                ] else
+                  Row(
+                    spacing: Gap.m,
+                    children: [
+                      Expanded(child: name),
+                      digits,
+                    ],
+                  ),
+                InParts(item.words, style: context.text.bodySmall!),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
   }
 }
 
 /// The times of the day that the paper speaks of, each with its hour. A tap changes it for all
 /// medicines at once.
 class _Times extends StatelessWidget {
-  const _Times(this.times, {super.key, required this.across, required this.onPick});
+  const _Times(this.times, {super.key, required this.onPick});
 
   final List<(int part, int at)> times;
-
-  /// Side by side, where the ring is above them.
-  final bool across;
 
   /// Null once they are settled.
   final ValueChanged<int>? onPick;
 
   static const _names = ['Morning', 'Noon', 'Night'];
-  static const _icons = [Icons.wb_twilight_rounded, Icons.wb_sunny_rounded, Icons.nightlight_round];
+  static const _parts = [DayPart.morning, DayPart.afternoon, DayPart.night];
 
   @override
-  Widget build(BuildContext context) {
-    final pal = context.pal, large = context.largeLetters, onPick = this.onPick;
-    Widget chip(int part, int at) {
-      final name = Text(_names[part], style: context.text.bodySmall!.copyWith(color: pal.onSoft));
-      final time = Text(
-        wholeTimes(minuteLabel(at)),
-        style: numberStyle(16, weight: FontWeight.w700, color: pal.onSoft),
-      );
-      return Pressable(
-        onTap: onPick == null ? null : () => onPick(part),
-        label: '${_names[part]}, ${minuteLabel(at)}',
-        hint: onPick == null ? null : 'Changes the time',
-        child: Container(
-          constraints: const BoxConstraints(minHeight: 52),
-          padding: EdgeInsets.symmetric(horizontal: across ? 6 : 14, vertical: 7),
-          alignment: across ? Alignment.center : Alignment.centerLeft,
-          decoration: BoxDecoration(color: pal.soft, borderRadius: Corner.large),
-          child: across
-              ? FittedBox(
-                  fit: BoxFit.scaleDown,
-                  child: Column(children: [name, time]),
-                )
-              : large
-              ? Wrap(
-                  alignment: WrapAlignment.spaceBetween,
-                  crossAxisAlignment: WrapCrossAlignment.center,
-                  spacing: 12,
-                  children: [name, time],
-                )
-              : Row(
-                  spacing: 12,
+  Widget build(BuildContext context) => Column(
+    crossAxisAlignment: CrossAxisAlignment.stretch,
+    spacing: Gap.s,
+    children: [for (final (part, at) in times) _chip(context, part, at)],
+  );
+
+  Widget _chip(BuildContext context, int part, int at) {
+    final pal = context.pal, onPick = this.onPick;
+    return Pressable(
+      onTap: onPick == null ? null : () => onPick(part),
+      label: '${_names[part]}, ${minuteLabel(at)}',
+      hint: onPick == null ? null : 'Changes the time',
+      child: Container(
+        constraints: const BoxConstraints(minHeight: 52),
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
+        decoration: BoxDecoration(color: pal.soft, borderRadius: Corner.large),
+        child: Row(
+          spacing: 10,
+          children: [
+            SkyMark(_parts[part], color: pal.onSoft),
+            // On a small phone there is little room beside the ring.
+            Flexible(
+              child: FittedBox(
+                fit: BoxFit.scaleDown,
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Icon(_icons[part], size: 21, color: pal.onSoft),
-                    Column(crossAxisAlignment: CrossAxisAlignment.start, children: [name, time]),
+                    Text(_names[part], style: context.text.bodySmall!.copyWith(color: pal.onSoft)),
+                    Text(minuteLabel(at), style: numberStyle(16, color: pal.onSoft)),
                   ],
                 ),
+              ),
+            ),
+          ],
         ),
-      );
-    }
-
-    return Flex(
-      direction: across ? Axis.horizontal : Axis.vertical,
-      crossAxisAlignment: across ? CrossAxisAlignment.center : CrossAxisAlignment.stretch,
-      spacing: Gap.s,
-      children: [
-        for (final (part, at) in times)
-          if (across) Expanded(child: chip(part, at)) else chip(part, at),
-      ],
+      ),
     );
   }
 }

@@ -44,14 +44,14 @@ extension CareWork on Engine {
       Engine._refuse('bad-input', 'Enter how many are left, from 0 to 10,000.');
     }
     if (typed.refillAt < 0 || typed.refillAt > 1000) {
-      Engine._refuse('bad-input', 'Choose a refill level from 0 to 1,000.');
+      Engine._refuse('bad-input', 'Choose an alert level from 0 to 1,000.');
     }
     final saved = _put(
       Col.reminders,
       typed.copyWith(
         id: old?.id ?? _newId('rem'),
         userId: me.id,
-        medicine: Engine._text(args, 'medicine', max: 80, need: 'Which medicine is it?'),
+        medicine: Engine._text(args, 'medicine', max: 80, need: 'Enter a medicine.'),
         dose: Engine._text(args, 'dose', or: '1 tablet', max: 40),
         note: Engine._text(args, 'note', or: '', max: 300, lines: true),
         productId: () => db.find(Col.products, typed.productId)?.id,
@@ -96,7 +96,7 @@ extension CareWork on Engine {
     }
     final asked = args.containsKey('productIds') ? {...args.strings('productIds')} : null;
     if (asked != null && asked.length > maxProducts) {
-      Engine._refuse('too-many', 'You can start up to $maxProducts reminders at once.');
+      Engine._refuse('too-many', 'You can set up to $maxProducts reminders at once.');
     }
 
     final mine = db.all(Col.reminders).where((r) => r.userId == me.id).toList();
@@ -319,7 +319,7 @@ extension CareWork on Engine {
 
   /// Tells the owner of [r] that only [left] are left at home, once a day at most.
   void _suggestRefill(Reminder r, int left) {
-    final title = '${r.medicine} is running out';
+    final title = '${r.medicine} is running low';
     // Undoing and taking the same dose again should not say it twice.
     final said = db
         .all(Col.notices)
@@ -330,9 +330,7 @@ extension CareWork on Engine {
       r.userId,
       NoticeKind.reminder,
       title,
-      body: left == 0
-          ? 'None left at home. Order a refill now.'
-          : '$left left at home. Order a refill now.',
+      body: '${left == 0 ? 'None' : left} left. Add it to your basket.',
       route: onSale ? Paths.product(r.productId!) : Paths.customerCare,
     );
   }
@@ -412,8 +410,8 @@ extension CareWork on Engine {
       _notify(
         r.userId,
         NoticeKind.reminder,
-        'Time to refill ${r.title}',
-        body: 'Add everything to your basket in one tap.',
+        'Refill due: ${r.title}',
+        body: 'Add all to your basket',
         route: Paths.customerCare,
       );
     }

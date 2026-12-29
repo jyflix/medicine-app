@@ -8,9 +8,10 @@ import '../../../core/kit.dart';
 import '../../../core/state/cart.dart';
 import '../../common/on_paper.dart';
 import 'care_row.dart';
+import 'pack_row.dart';
 
-/// The medicines of a prescription, each with what the pharmacist said about it. What is in the
-/// basket can be changed right here.
+/// The medicines of a prescription, each with what the doctor and the pharmacist said about it.
+/// What is in the basket can be changed right here.
 class RxMedicineRows extends StatelessWidget {
   const RxMedicineRows(
     this.medicines, {
@@ -32,63 +33,48 @@ class RxMedicineRows extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final RxMedicines(:found, :sought, :missing) = medicines;
-    final longest = CareRow.longestWord([
-      for (final i in found) i.product.name,
-      for (final (p, _) in sought) p.name,
-      for (final p in missing) p.name,
-    ]);
     final rows = [
       for (final i in found)
         _Found(
           i,
           how: directions[i.product.id]?.words ?? '',
-          enabled: canOrder,
-          alike: longest,
+          canOrder: canOrder,
           key: ValueKey(i.product.id),
         ),
-      for (final (p, order) in sought)
-        _Other(p, 'Not checked yet, for $order', alike: longest, key: ValueKey(p.id)),
+      for (final (p, order) in sought) _Other(p, 'Under review for $order', key: ValueKey(p.id)),
       for (final p in missing)
-        _Other(p, 'Not on this prescription', pale: true, alike: longest, key: ValueKey(p.id)),
+        _Other(p, 'Not on this prescription', pale: true, key: ValueKey(p.id)),
     ];
     return PanelGroup(children: [for (final (n, row) in rows.indexed) wrap(n, row)]);
   }
 }
 
 class _Found extends ConsumerWidget {
-  const _Found(
-    this.item, {
-    super.key,
-    required this.how,
-    required this.enabled,
-    required this.alike,
-  });
+  const _Found(this.item, {super.key, required this.how, required this.canOrder});
 
   final PricedItem item;
 
   /// When to take it, as it stands on the paper. Empty when nothing is written there.
   final String how;
-  final bool enabled;
-  final String alike;
+  final bool canOrder;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final p = item.product, cart = ref.read(cartProvider.notifier);
     final qty = ref.watch(cartProvider.select((c) => c.items[p.id] ?? 0));
-    return CareRow(
-      picture: MedicineArt.product(p, size: 48),
-      alike: alike,
-      title: p.name,
-      subtitle: [
-        if (how.isNotEmpty) capital(how),
-        if (p.schedule.counterOnly)
-          'Only handed over in the shop'
-        else
-          '${packWords(item.qty, p.pack)}, ${p.price} each',
-      ].join('\n'),
+    final onlyThere = p.schedule.counterOnly, inBasket = canOrder && qty > 0;
+    return PackRow(
+      product: p,
+      // The stepper says how many.
+      pack: onlyThere
+          ? 'Only at the shop'
+          : inBasket
+          ? p.pack
+          : packWords(item.qty, p.pack),
+      price: canOrder && !onlyThere ? p.price * (inBasket ? qty : item.qty) : null,
+      directions: capital(how),
       onTap: () => context.push<void>(Paths.product(p.id)).ignore(),
-      room: 104,
-      control: !enabled || qty == 0
+      stepper: !inBasket
           ? null
           : QuantityStepper(
               small: true,
@@ -104,18 +90,17 @@ class _Found extends ConsumerWidget {
 
 /// A medicine that nobody has found on the paper, or that is not there.
 class _Other extends StatelessWidget {
-  const _Other(this.product, this.words, {super.key, this.pale = false, required this.alike});
+  const _Other(this.product, this.words, {super.key, this.pale = false});
 
   final Product product;
-  final String words, alike;
+  final String words;
   final bool pale;
 
   @override
   Widget build(BuildContext context) => CareRow(
-    picture: Opacity(opacity: pale ? 0.45 : 1, child: MedicineArt.product(product, size: 48)),
-    alike: alike,
+    picture: Opacity(opacity: pale ? 0.45 : 1, child: MedicineArt.product(product, size: 52)),
     title: product.name,
-    subtitle: words,
+    under: [Text(words, style: context.text.bodySmall)],
     onTap: () => context.push<void>(Paths.product(product.id)).ignore(),
   );
 }

@@ -9,6 +9,7 @@ import '../../../core/kit.dart';
 import '../../../core/state/reads.dart';
 import '../../common/doses.dart';
 import '../../common/every_minute.dart';
+import '../../common/one_line.dart';
 import 'dose_row.dart';
 import 'letters.dart';
 
@@ -71,7 +72,7 @@ class DaySlide extends StatelessWidget {
   );
 }
 
-/// The doses of one day, by the part of the day they belong to.
+/// The doses of one day, with a card for every part of the day.
 class DayList extends ConsumerStatefulWidget {
   const DayList({super.key, required this.day, required this.today, required this.onAnswer});
 
@@ -88,7 +89,7 @@ class DayListState extends ConsumerState<DayList> {
   final _rows = <String, GlobalKey<DoseRowState>>{};
 
   /// What was already answered when somebody came here. A part of today with nothing else in
-  /// it is folded into one line, so that the next dose is in sight.
+  /// it is folded into one row, so that the next dose is in sight.
   late final Set<String> _settled = {
     for (final d in ref.read(dosesProvider(widget.day)))
       if (!d.isOpen) d.id,
@@ -153,29 +154,27 @@ class DayListState extends ConsumerState<DayList> {
         parts.add((d.part, [d]));
       }
     }
-    final fresh = doses.isNotEmpty && ref.rows(Col.doses).isEmpty;
-    return EveryMinute<String>(
-      read: (now) => [for (final d in _asked(doses, now)) d.id].join(' '),
-      builder: (context, ids) {
-        final asked = ids.split(' ').toSet();
+    String ids(Iterable<Dose> doses) => [for (final d in doses) d.id].join(' ');
+    return EveryMinute<({String due, String missed})>(
+      read: (now) {
+        final asked = _asked(doses, now);
+        return (
+          due: ids(asked.where((d) => !d.isLate(now))),
+          missed: ids(asked.where((d) => d.isLate(now))),
+        );
+      },
+      builder: (context, asked) {
+        final due = asked.due.split(' ').toSet(), missed = asked.missed.split(' ').toSet();
         return Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
+          spacing: Gap.m,
           children: [
-            if (fresh && !widget.day.isAfter(widget.today))
-              Padding(
-                padding: const EdgeInsets.only(bottom: Gap.l),
-                child: Text(
-                  'When you take a dose, tap its capsule or pull it apart.',
-                  style: context.text.bodyMedium!.copyWith(color: context.pal.muted),
-                ),
-              ),
-            for (final (part, doses) in parts) _part(part, doses, asked),
+            for (final (part, doses) in parts) _part(part, doses, due, missed),
             PanelGroup(
               children: [
                 PanelRow(
                   icon: Icons.alarm_rounded,
                   title: 'All reminders',
-                  subtitle: 'Change, pause or share them, and see the month.',
                   onTap: () => context.push<void>(Paths.reminders).ignore(),
                 ),
               ],
@@ -186,144 +185,127 @@ class DayListState extends ConsumerState<DayList> {
     );
   }
 
-  Widget _part(DayPart part, List<Dose> doses, Set<String> asked) {
+  Widget _part(DayPart part, List<Dose> doses, Set<String> due, Set<String> missed) {
     final folds =
         widget.day == widget.today && doses.every((d) => !d.isOpen && _settled.contains(d.id));
     final open = !folds || _unfolded.contains(part);
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        if (folds)
-          Pressable(
-            onTap: () => setState(() => open ? _unfolded.remove(part) : _unfolded.add(part)),
-            depth: 0.985,
-            hint: open ? 'Hides these doses' : 'Shows these doses',
-            child: ConstrainedBox(
-              constraints: const BoxConstraints(minHeight: 48),
-              child: _PartTitle(part, done: doses, open: open),
-            ),
-          )
-        else
-          _PartTitle(part),
-        Unfold(
-          child: open
-              ? Padding(
-                  key: const ValueKey('doses'),
-                  padding: EdgeInsets.only(top: folds ? 0 : 10, bottom: folds ? 10 : 20),
-                  child: _panel(doses, asked),
-                )
-              : null,
-        ),
-      ],
-    );
-  }
-
-  Widget _panel(List<Dose> doses, Set<String> asked) {
-    final me = ref.watch(meProvider);
-    // Somebody who only looks after themselves needs no names.
-    final shared = ref.watch(
-      remindersProvider.select(
-        (all) => me != null && all.any((r) => !personOf(me, r.patientId).isMe),
-      ),
-    );
-    final together = [...doses.where((d) => asked.contains(d.id))];
-    final all = together.length == 2 ? 'both' : 'all ${together.length}';
     return Panel(
-      padding: const EdgeInsets.symmetric(vertical: 4),
+      padding: EdgeInsets.zero,
       child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          for (final (i, d) in doses.indexed) ...[
-            if (i > 0) const Divider(indent: 18, endIndent: 18),
-            DoseRow(
-              key: _rows[d.id] ??= GlobalKey(),
-              dose: d,
-              person: me == null ? null : personOf(me, d.reminder.patientId),
-              showPerson: shared,
-              asks: together.length == 1 && asked.contains(d.id),
-              locked: widget.day.isAfter(widget.today),
-              settled: _settled.contains(d.id),
-              onAnswer: (answer, from) => widget.onAnswer(d, answer, from),
-            ),
-          ],
+          if (folds)
+            Pressable(
+              onTap: () => setState(() => open ? _unfolded.remove(part) : _unfolded.add(part)),
+              depth: 0.985,
+              hint: open ? 'Hides these doses' : 'Shows these doses',
+              child: _PartTitle(part, done: doses, open: open),
+            )
+          else
+            _PartTitle(part),
           Unfold(
-            child: together.length < 2
-                ? null
-                : Padding(
-                    key: const ValueKey('together'),
-                    padding: const EdgeInsets.fromLTRB(18, 6, 18, 14),
-                    child: EveryMinute<bool>(
-                      read: (now) => together.every((d) => d.isLate(now)),
-                      builder: (context, late) => Column(
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
-                        children: [
-                          if (late)
-                            Padding(
-                              padding: const EdgeInsets.only(bottom: Gap.s),
-                              child: Text('Were these taken?', style: context.text.titleSmall),
-                            ),
-                          AnswerButtons(
-                            take: '${late ? 'Took' : 'Take'} $all',
-                            skip: '${late ? 'Skipped' : 'Skip'} $all',
-                            onAnswer: (answer) => _answerAll(together, answer).ignore(),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ),
+            child: open
+                ? Padding(
+                    key: const ValueKey('doses'),
+                    padding: const EdgeInsets.only(bottom: 4),
+                    child: _rowsOf(doses, due, missed),
+                  )
+                : null,
           ),
         ],
       ),
     );
   }
+
+  /// The ids of those that are [due] now or soon, and of those that were [missed].
+  Widget _rowsOf(List<Dose> doses, Set<String> due, Set<String> missed) {
+    final me = ref.watch(meProvider), shared = ref.watch(isSharedProvider);
+    final past = [...doses.where((d) => missed.contains(d.id))];
+    final late = past.length > 1;
+    // Several of them can be answered with one tap.
+    final together = late ? past : [...doses.where((d) => due.contains(d.id))];
+    return Column(
+      children: [
+        for (final (i, d) in doses.indexed) ...[
+          if (i > 0) const Divider(indent: 18, endIndent: 18),
+          DoseRow(
+            key: _rows[d.id] ??= GlobalKey(),
+            dose: d,
+            person: me == null ? null : personOf(me, d.reminder.patientId),
+            showPerson: shared,
+            // One that is due has its button beside it. The only one that was missed also offers
+            // to say that it was skipped.
+            asks: past.length == 1 && d == past.first,
+            locked: widget.day.isAfter(widget.today),
+            onAnswer: (answer, from) => widget.onAnswer(d, answer, from),
+          ),
+        ],
+        Unfold(
+          child: together.length < 2
+              ? null
+              : Padding(
+                  key: const ValueKey('together'),
+                  padding: const EdgeInsets.fromLTRB(18, 6, 18, 12),
+                  child: AnswerButtons(
+                    take: late ? 'All taken' : takeWords(together.length),
+                    skip: late ? 'All skipped' : 'Skip all',
+                    onAnswer: (answer) => _answerAll(together, answer).ignore(),
+                  ),
+                ),
+        ),
+      ],
+    );
+  }
 }
 
-/// The name of a part of the day. When it is over, also how it went.
+/// The name of a part of the day at the top of its card. When it is over, also how it went.
 class _PartTitle extends StatelessWidget {
   const _PartTitle(this.part, {this.done, this.open = true});
 
   final DayPart part;
+
+  /// Null while there is something left to take.
   final List<Dose>? done;
   final bool open;
 
   @override
   Widget build(BuildContext context) {
-    final pal = context.pal, done = this.done;
-    final name = Semantics(
-      header: true,
-      child: Text(part.label, style: context.text.titleSmall!.copyWith(color: pal.muted)),
-    );
+    final pal = context.pal, below = context.largeLetters, done = this.done;
     final taken = done?.where((d) => d.isTaken).length ?? 0;
+    final name = Semantics(header: true, child: Text(part.label, style: context.text.titleSmall));
     final result = done == null
         ? null
         : Row(
-            mainAxisSize: MainAxisSize.min,
+            mainAxisAlignment: below ? MainAxisAlignment.start : MainAxisAlignment.end,
+            spacing: 5,
             children: [
-              Icon(Icons.check_rounded, size: 17, color: pal.primaryText),
-              const SizedBox(width: 5),
-              Text(
-                taken == done.length ? '$taken taken' : '$taken of ${done.length} taken',
-                style: context.text.bodySmall,
+              Icon(Icons.check_rounded, size: 18, color: pal.primaryText),
+              Flexible(
+                child: OneLine(
+                  taken == done.length ? '$taken taken' : '$taken of ${done.length} taken',
+                  style: context.text.bodySmall!,
+                ),
               ),
             ],
           );
-    final below = context.largeLetters;
     return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 6),
+      padding: EdgeInsets.fromLTRB(16, 15, 16, done == null ? 1 : 15),
       child: Row(
+        spacing: 10,
         children: [
-          SkyMark(part, color: pal.muted),
-          const SizedBox(width: 8),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [name, if (below) ?result],
-            ),
-          ),
-          if (result != null) ...[
-            if (!below) result,
-            const SizedBox(width: 6),
-            FoldArrow(open: open, size: 20),
+          SkyMark(part, color: part == DayPart.night ? pal.info : pal.warn),
+          if (result == null || below)
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [name, ?result],
+              ),
+            )
+          else ...[
+            name,
+            Expanded(child: result),
           ],
+          if (done != null) FoldArrow(open: open, size: 22),
         ],
       ),
     );

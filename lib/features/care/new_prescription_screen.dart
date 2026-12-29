@@ -13,13 +13,14 @@ import 'widgets/paper_flight.dart';
 import 'widgets/people_chips.dart';
 import 'widgets/photo_pages.dart';
 import 'widgets/photo_tips.dart';
+import 'widgets/small_button.dart';
 
 /// Opens the page for a new prescription. Sent [instead] of another one it is for the same person
 /// and from the same doctor, and orders that are stuck on the other one go on with it.
 void addPrescription(BuildContext context, {Prescription? instead}) =>
     context.push<void>(Paths.newPrescription, extra: {'instead': ?instead?.id}).ignore();
 
-/// Sends a prescription to the pharmacist: its photos, who it is for and what to know. Then it
+/// Uploads a prescription for the pharmacist: its photos, who it is for and what to know. Then it
 /// opens the prescription. Whoever needs it for something else opens this page with
 /// `extra: {'then': 'back'}`, and it closes with the id of the new prescription.
 class NewPrescriptionScreen extends ConsumerStatefulWidget {
@@ -78,11 +79,15 @@ class _NewPrescriptionScreenState extends ConsumerState<NewPrescriptionScreen> {
     super.dispose();
   }
 
-  Future<void> _add() async {
-    final photo = await Photos.pick(context, title: _photos.isEmpty ? 'Add a photo' : 'Add a page');
+  Future<void> _add([ImageSource? from]) async {
+    final photo = await Photos.pick(
+      context,
+      title: _photos.isEmpty ? 'Add photo' : 'Add page',
+      from: from,
+    );
     if (photo == null || !mounted) return;
     if (_photos.contains(photo)) {
-      Toast.show(context, 'This page is there already.', tone: Tone.warn);
+      Toast.show(context, 'This page is already added', tone: Tone.warn);
       return;
     }
     Haptics.snap();
@@ -136,13 +141,12 @@ class _NewPrescriptionScreenState extends ConsumerState<NewPrescriptionScreen> {
       child: Form(
         key: _form,
         child: AppPage(
-          title: 'New prescription',
+          title: 'Upload prescription',
           bottom: CapsuleButton(
-            step: empty,
-            label: empty ? 'Add a photo' : 'Send to the pharmacist',
-            icon: empty ? Icons.photo_camera_rounded : null,
+            label: 'Upload',
+            icon: Icons.upload_rounded,
             celebrate: false,
-            onPressed: empty ? () => _add().ignore() : () => checkForm(_form) ? _send() : null,
+            onPressed: empty ? null : () => checkForm(_form) ? _send() : null,
           ),
           children: [
             // What was sent stays as it was sent.
@@ -154,7 +158,10 @@ class _NewPrescriptionScreenState extends ConsumerState<NewPrescriptionScreen> {
                   Swap(
                     alignment: Alignment.topCenter,
                     child: empty
-                        ? _Invitation(key: const ValueKey('empty'), onTap: () => _add().ignore())
+                        ? _FirstPhoto(
+                            key: const ValueKey('empty'),
+                            onAdd: (from) => _add(from).ignore(),
+                          )
                         : PhotoPages(
                             key: const ValueKey('pages'),
                             photos: _photos,
@@ -177,7 +184,7 @@ class _NewPrescriptionScreenState extends ConsumerState<NewPrescriptionScreen> {
                         : null,
                   ),
                   Ask(
-                    'Who is it for?',
+                    'Patient',
                     child: PeopleChips(
                       value: _patientId,
                       onChanged: (id) => setState(() => _patientId = id),
@@ -187,8 +194,8 @@ class _NewPrescriptionScreenState extends ConsumerState<NewPrescriptionScreen> {
                   _doctorField(),
                   const SizedBox(height: Gap.m),
                   AppField(
-                    label: context.largeLetters ? 'Note' : 'Note to the pharmacist',
-                    hint: 'Only the first two medicines, please',
+                    label: context.largeLetters ? 'Note' : 'Note for pharmacist',
+                    hint: 'Only the first two medicines',
                     icon: Icons.sticky_note_2_outlined,
                     controller: _note,
                     maxLines: 4,
@@ -241,34 +248,117 @@ class _NewPrescriptionScreenState extends ConsumerState<NewPrescriptionScreen> {
   }
 }
 
-/// The large place for the first photo.
-class _Invitation extends StatelessWidget {
-  const _Invitation({super.key, required this.onTap});
+/// The large place for the first photo, with the camera and the gallery as the two halves of a
+/// capsule.
+class _FirstPhoto extends ConsumerWidget {
+  const _FirstPhoto({super.key, required this.onAdd});
 
-  final VoidCallback onTap;
+  /// Null for somebody who wants a sample.
+  final ValueChanged<ImageSource?> onAdd;
 
   @override
-  Widget build(BuildContext context) => Panel(
-    color: context.pal.soft,
-    onTap: onTap,
-    label: 'Add a photo of the prescription',
-    padding: const EdgeInsets.fromLTRB(20, 18, 20, 22),
-    child: Column(
-      children: [
-        const Spot(SpotKind.prescription, size: 150),
-        const SizedBox(height: 10),
-        Text(
-          'Photograph the prescription',
-          textAlign: TextAlign.center,
-          style: context.text.titleLarge!.copyWith(color: context.pal.onSoft),
+  Widget build(BuildContext context, WidgetRef ref) {
+    final pal = context.pal, camera = Photos.hasCamera;
+    return Panel(
+      color: pal.soft,
+      child: Column(
+        children: [
+          const Spot(SpotKind.prescription, size: 150),
+          const SizedBox(height: Gap.xs),
+          Text(
+            'Up to 5 pages',
+            textAlign: TextAlign.center,
+            style: context.text.bodySmall!.copyWith(color: pal.onSoft),
+          ),
+          const SizedBox(height: Gap.l),
+          Row(
+            spacing: 6,
+            children: [
+              if (camera)
+                Expanded(
+                  child: _Half(
+                    'Camera',
+                    icon: Icons.photo_camera_rounded,
+                    color: pal.primary,
+                    ink: pal.onPrimary,
+                    round: const (left: true, right: false),
+                    onTap: () => onAdd(ImageSource.camera),
+                  ),
+                ),
+              Expanded(
+                child: _Half(
+                  'Gallery',
+                  icon: Icons.photo_library_rounded,
+                  color: pal.accent,
+                  ink: pal.onAccent,
+                  round: (left: !camera, right: true),
+                  onTap: () => onAdd(ImageSource.gallery),
+                ),
+              ),
+            ],
+          ),
+          if (ref.watch(backendProvider).isDemo)
+            Padding(
+              padding: const EdgeInsets.only(top: Gap.m),
+              child: SmallButton(
+                'Use a sample',
+                icon: Icons.description_outlined,
+                tone: ButtonTone.light,
+                onPressed: () => onAdd(null),
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+}
+
+/// One of two choices, as half of a capsule.
+class _Half extends StatelessWidget {
+  const _Half(
+    this.label, {
+    required this.icon,
+    required this.color,
+    required this.ink,
+    required this.round,
+    required this.onTap,
+  });
+
+  final String label;
+  final IconData icon;
+  final Color color, ink;
+
+  /// Which ends are an end of the capsule.
+  final ({bool left, bool right}) round;
+  final VoidCallback onTap;
+
+  static const _tall = 60.0;
+
+  @override
+  Widget build(BuildContext context) {
+    Radius side(bool outer) => Radius.circular(outer ? _tall / 2 : 12);
+    final shape = BorderRadius.horizontal(left: side(round.left), right: side(round.right));
+    return Pressable(
+      onTap: onTap,
+      label: label,
+      shape: RoundedRectangleBorder(borderRadius: shape),
+      child: Container(
+        height: _tall,
+        padding: const EdgeInsets.symmetric(horizontal: Gap.m),
+        decoration: BoxDecoration(color: color, borderRadius: shape),
+        child: Center(
+          child: FittedBox(
+            fit: BoxFit.scaleDown,
+            child: Row(
+              spacing: Gap.s,
+              children: [
+                Icon(icon, size: 24, color: ink),
+                Text(label, style: context.text.titleMedium!.copyWith(color: ink)),
+              ],
+            ),
+          ),
         ),
-        const SizedBox(height: 2),
-        Text(
-          'Up to 5 pages',
-          textAlign: TextAlign.center,
-          style: context.text.bodySmall!.copyWith(color: context.pal.onSoft),
-        ),
-      ],
-    ),
-  );
+      ),
+    );
+  }
 }

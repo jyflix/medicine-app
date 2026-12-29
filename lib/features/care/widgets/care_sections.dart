@@ -13,13 +13,17 @@ import '../../../core/state/cart.dart';
 import '../../../core/state/reads.dart';
 import '../../common/doses.dart';
 import '../../common/every_minute.dart';
+import '../../common/one_line.dart';
 import '../new_prescription_screen.dart';
 import 'basket_button.dart';
 import 'care_row.dart';
+import 'faced.dart';
 import 'letters.dart';
 import 'living_panel.dart';
+import 'row_button.dart';
 import 'rx_look.dart';
 import 'small_button.dart';
+import 'week_left.dart';
 
 /// Says so when there are doses to come and this phone may not ring for them, because nobody has
 /// allowed it yet or somebody has said no. Everything else on the page would look as if it did.
@@ -41,9 +45,13 @@ class SilentPhone extends ConsumerWidget {
               child: PanelGroup(
                 children: [
                   PanelRow(
-                    icon: Icons.notifications_off_outlined,
-                    title: 'Reminders are silent',
-                    subtitle: 'Allow notifications to hear when a medicine is due',
+                    leading: IconWell(
+                      Icons.notifications_off_rounded,
+                      color: context.pal.warnSoft,
+                      ink: context.pal.warn,
+                    ),
+                    title: 'Notifications are off',
+                    subtitle: 'Turn on to get reminders',
                     onTap: () => askForAlerts(context, AlertTopic.reminders).ignore(),
                   ),
                 ],
@@ -55,10 +63,13 @@ class SilentPhone extends ConsumerWidget {
 
 /// One of the lists below the doses.
 class _Section extends StatelessWidget {
-  const _Section(this.title, {this.action, this.onAction, required this.children});
+  const _Section(this.title, {this.action, this.icon, this.onAction, required this.children});
 
   final String title;
+
+  /// See [SectionTitle].
   final String? action;
+  final IconData? icon;
   final VoidCallback? onAction;
 
   /// Each has a key of its own.
@@ -66,19 +77,19 @@ class _Section extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    // Large letters leave no room for it beside the title, so it comes last.
-    final beside = !context.largeLetters, link = action;
+    // Very large letters leave no room for it beside the title, so it comes last.
+    final action = this.action, beside = !context.largeLetters;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       // An action reaches further down than the title does, and is part of the distance.
-      spacing: link != null && beside ? Gap.m - 10 : Gap.m,
+      spacing: action != null && beside ? Gap.xs : Gap.m,
       children: [
-        SectionTitle(title, action: beside ? link : null, onAction: onAction),
+        SectionTitle(title, action: beside ? action : null, icon: icon, onAction: onAction),
         LivingPanel(
           rows: [
             ...children,
-            if (link != null && !beside)
-              PanelRow(key: const ValueKey('action'), title: link, onTap: onAction),
+            if (action != null && !beside)
+              PanelRow(key: const ValueKey('action'), title: action, onTap: onAction),
           ],
         ),
       ],
@@ -100,13 +111,11 @@ class _RunningLowState extends ConsumerState<RunningLow> {
 
   @override
   Widget build(BuildContext context) {
-    final low = ref.watch(runningLowProvider);
-    final rest = low.length - _few, longest = CareRow.longestWord(low.map((r) => r.medicine));
+    final low = ref.watch(runningLowProvider), rest = low.length - _few;
     return _Section(
       'Running low',
       children: [
-        for (final r in _all || rest <= 1 ? low : low.take(_few))
-          _LowRow(r, alike: longest, key: ValueKey(r.id)),
+        for (final r in _all || rest <= 1 ? low : low.take(_few)) _LowRow(r, key: ValueKey(r.id)),
         if (!_all && rest > 1)
           PanelRow(
             key: const ValueKey('more'),
@@ -119,55 +128,78 @@ class _RunningLowState extends ConsumerState<RunningLow> {
   }
 }
 
+/// A medicine that runs out: for how many days it still lasts, and a plus that puts a pack into
+/// the basket. Once it is ordered, the way to the order, and after that what to add to the stock.
 class _LowRow extends ConsumerWidget {
-  const _LowRow(this.reminder, {super.key, required this.alike});
+  const _LowRow(this.reminder, {super.key});
 
   final Reminder reminder;
-  final String alike;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final r = reminder, now = ref.watch(clockProvider)();
+    final r = reminder, me = ref.watch(meProvider);
     final product = ref.row(Col.products, r.productId);
-    final whom = forWhom(ref.watch(meProvider), r);
-    final supply = supplyOf(r, product: product, orders: ref.watch(ordersProvider), now: now);
-    final qty = ref.watch(cartProvider.select((c) => c.items[r.productId] ?? 0));
-    final news = switch (supply) {
-      null => qty > 0 && product != null ? product.pack : '',
-      (:final order, units: 0) => 'More is coming with ${order.number}',
-      (:final order, :final units) =>
-        '${count(units, unitOf(r.form))} came '
-            '${_past(order.timeOf(OrderStatus.delivered)!, now)}',
-    };
+    final supply = supplyOf(
+      r,
+      product: product,
+      orders: ref.watch(ordersProvider),
+      now: ref.watch(clockProvider)(),
+    );
+    Widget news(String words) =>
+        Text(words, style: context.text.titleSmall!.copyWith(color: context.pal.primaryText));
     return CareRow(
-      picture: MedicineArt.reminder(r, size: 44),
-      alike: alike,
+      picture: Faced(
+        person: me != null && ref.watch(isSharedProvider) ? personOf(me, r.patientId) : null,
+        child: MedicineArt.reminder(r, size: 52),
+      ),
       title: r.medicine,
-      subtitle: [stockWords(r), whom, news].where((words) => words.isNotEmpty).join('\n'),
+      under: [
+        const SizedBox(height: 2),
+        switch (supply) {
+          null => WeekLeft(r),
+          (order: _, units: 0) => news('On the way'),
+          (order: _, :final units) => news('${count(units, unitOf(r.form))} delivered'),
+        },
+        if (supply case (order: _, :final units) when units > 0)
+          Align(
+            alignment: Alignment.centerLeft,
+            child: Padding(
+              padding: const EdgeInsets.only(top: Gap.s),
+              child: SmallButton(
+                'Add to stock',
+                icon: Icons.add_rounded,
+                onPressed: () => _countIn(context, ref, units),
+              ),
+            ),
+          ),
+      ],
       onTap: () => context.push<void>(Paths.reminder(r.id)).ignore(),
-      room: supply == null ? 104 : 116 * context.letters,
       control: switch (supply) {
-        (:final order, units: 0) => SmallButton(
-          'Track',
-          onPressed: () => context.push<void>(Paths.customerOrder(order.id)).ignore(),
+        (:final order, units: 0) => _atTheEnd(
+          RowButton(
+            icon: Icons.two_wheeler_rounded,
+            label: 'Track order',
+            onTap: () => context.push<void>(Paths.customerOrder(order.id)).ignore(),
+          ),
         ),
-        (order: _, :final units) => SmallButton(
-          'Count them',
-          onPressed: () => _countIn(context, ref, units),
+        (order: _, units: _) => null,
+        null when product == null || !product.active => _atTheEnd(
+          RowButton(
+            icon: Icons.search_rounded,
+            label: 'Find ${r.medicine}',
+            onTap: () => context.push<void>(Paths.searchFor(r.medicine)).ignore(),
+          ),
         ),
-        null when product == null || !product.active => SmallButton(
-          'Find it',
-          onPressed: () => context.push<void>(Paths.searchFor(r.medicine)).ignore(),
-        ),
-        null => _Adding(product),
+        null => _atTheEnd(_Adding(product)),
       },
     );
   }
 
-  static String _past(DateTime at, DateTime now) => switch (dayLabel(at, now)) {
-    final day && ('Today' || 'Yesterday') => day.toLowerCase(),
-    final day => 'on $day',
-  };
+  /// Puts the circle of a round button where the arrow of a row ends.
+  static Widget _atTheEnd(Widget button) => Padding(
+    padding: const EdgeInsets.only(right: CareRow.side - RowButton.rim),
+    child: button,
+  );
 
   /// What was delivered joins what is left at home.
   void _countIn(BuildContext context, WidgetRef ref, int units) {
@@ -186,7 +218,7 @@ class _LowRow extends ConsumerWidget {
       if (saved == null || !anywhere.mounted) return;
       Toast.show(
         anywhere,
-        '${saved.medicine}: ${stockWords(saved)}',
+        '${count(units, unitOf(saved.form))} added',
         tone: Tone.good,
         action: 'Undo',
         onAction: () => attempt(anywhere, () => add(-units)).ignore(),
@@ -207,6 +239,7 @@ class _Adding extends ConsumerWidget {
     final qty = ref.watch(cartProvider.select((c) => c.items[product.id] ?? 0));
     return QuantityStepper(
       small: true,
+      round: true,
       name: product.name,
       value: qty,
       max: cart.mostOf(product),
@@ -231,54 +264,70 @@ class RefillPlans extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final plans = ref.watch(refillsProvider);
-    final longest = CareRow.longestWord(plans.map((p) => p.title));
     void add() => context.push<void>(Paths.newRefill).ignore();
     return _Section(
       'Refill plans',
       action: plans.isEmpty ? null : 'New plan',
+      icon: Icons.add_rounded,
       onAction: add,
       children: [
         if (plans.isEmpty)
           PanelRow(
             key: const ValueKey('first'),
             icon: Icons.event_repeat_rounded,
-            title: 'Plan a refill',
-            subtitle: 'For what you buy every month. We remind you, and one tap fills the basket.',
+            title: 'New refill plan',
+            subtitle: 'For regular medicines',
             onTap: add,
           ),
-        for (final plan in plans)
-          _PlanRow(plan, today: today, alike: longest, key: ValueKey(plan.id)),
+        for (final plan in plans) _PlanRow(plan, today: today, key: ValueKey(plan.id)),
       ],
     );
   }
 }
 
+/// A plan with its packs, its name and its next date. Close to that date also a button that puts
+/// all of it into the basket.
 class _PlanRow extends ConsumerWidget {
-  const _PlanRow(this.plan, {super.key, required this.today, required this.alike});
+  const _PlanRow(this.plan, {super.key, required this.today});
 
   final RefillPlan plan;
   final DateTime today;
-  final String alike;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final due = plan.isDue(today);
-    final items = count(plan.items.length, 'medicine');
+    final due = plan.isDue(today), next = plan.nextWords(today);
     return CareRow(
-      picture: PackStack(plan.items),
-      alike: alike,
+      picture: PackStack(plan.items, size: 52),
       title: plan.title,
-      subtitle: plan.active ? '$items, ${plan.nextWords(today)}' : '$items, paused',
+      quiet: !plan.active,
+      under: [
+        if (due)
+          Padding(
+            padding: const EdgeInsets.only(top: Gap.s),
+            child: Row(
+              spacing: Gap.m,
+              children: [
+                Expanded(
+                  child: OneLine(
+                    next,
+                    style: context.text.titleSmall!.copyWith(color: context.pal.warn),
+                  ),
+                ),
+                Builder(
+                  builder: (context) => SmallButton(
+                    'Add all',
+                    icon: Icons.add_shopping_cart_rounded,
+                    onPressed: () => fillBasket(context, ref, plan.items).ignore(),
+                  ),
+                ),
+              ],
+            ),
+          )
+        else
+          Text(next, style: context.text.bodySmall),
+      ],
       onTap: () => context.push<void>(Paths.refill(plan.id)).ignore(),
-      room: 84 * context.letters,
-      control: due
-          ? Builder(
-              builder: (context) => SmallButton(
-                'Add all',
-                onPressed: () => fillBasket(context, ref, plan.items).ignore(),
-              ),
-            )
-          : null,
+      control: due ? const SizedBox(width: CareRow.side - CareRow.apart) : null,
     );
   }
 }
@@ -293,17 +342,14 @@ extension PlanDates on RefillPlan {
       active &&
       (_daysTo(today) <= RefillPlans._close || _daysTo(today) >= everyDays - RefillPlans._close);
 
-  /// "due today", "next on Sunday", "next on 11 Jul".
+  /// "Due today", "Due Sunday", "Due 11 Jul".
   String nextWords(DateTime today) {
+    if (!active) return 'Paused';
     final days = _daysTo(today);
-    if (days >= everyDays - RefillPlans._close && days < everyDays) return 'was due just now';
-    if (days == everyDays) return 'due today';
-    final day = dayLabel(nextOn, today);
-    return days <= 0
-        ? 'due today'
-        : days == 1
-        ? 'due tomorrow'
-        : 'next on $day';
+    if (days >= everyDays - RefillPlans._close && days < everyDays) return 'Due now';
+    return days <= 0 || days == everyDays
+        ? 'Due today'
+        : 'Due ${midSentence(dayLabel(nextOn, today))}';
   }
 }
 
@@ -363,19 +409,20 @@ class PrescriptionSummary extends ConsumerWidget {
             key: ValueKey(rx.id),
             read: minuteOf,
             builder: (context, now) => CareRow(
-              picture: RxThumb(rx),
+              // As wide as the icon of the row below.
+              picture: RxThumb(rx, width: 38),
               title: rx.patientName,
-              subtitle: rx.about(now),
-              control: RxTag(rx, now),
-              room: 120 * context.letters,
+              under: [
+                const SizedBox(height: 5),
+                Align(alignment: Alignment.centerLeft, child: RxTag(rx, now)),
+              ],
               onTap: () => context.push<void>(Paths.customerPrescription(rx.id)).ignore(),
             ),
           ),
-        PanelRow(
+        CareRow(
           key: const ValueKey('add'),
-          icon: Icons.add_a_photo_outlined,
-          title: 'Add a prescription',
-          subtitle: all.isEmpty ? 'Send a photo, and the pharmacist fills your basket.' : null,
+          picture: const IconWell(Icons.add_a_photo_outlined),
+          title: 'Upload prescription',
           onTap: () => addPrescription(context),
         ),
       ],

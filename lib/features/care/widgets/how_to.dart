@@ -13,22 +13,18 @@ class HowTo extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final pal = context.pal, how = product.howToUse.trim();
+    final pal = context.pal, how = product.howToUse.trim(), ask = AskButton.about(product);
+    if (how.isEmpty) return Align(alignment: Alignment.centerLeft, child: ask);
     return Panel(
       color: pal.soft,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text(
-            how.isEmpty ? 'Not sure how to use it?' : 'How to use it',
-            style: context.text.titleMedium!.copyWith(color: pal.onSoft),
-          ),
-          if (how.isNotEmpty) ...[
-            const SizedBox(height: 2),
-            Text(how, style: context.text.bodyMedium!.copyWith(color: pal.onSoft)),
-          ],
+          Text('How to use', style: context.text.titleMedium!.copyWith(color: pal.onSoft)),
+          const SizedBox(height: 4),
+          Text(how, style: context.text.bodyMedium!.copyWith(color: pal.onSoft)),
           const SizedBox(height: Gap.m),
-          AskButton.about(product),
+          ask,
         ],
       ),
     );

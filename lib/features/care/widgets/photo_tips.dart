@@ -10,9 +10,9 @@ class PhotoTips extends StatelessWidget {
   const PhotoTips({super.key});
 
   static const _tips = [
-    (_Tip.whole, 'The whole page'),
+    (_Tip.whole, 'Whole page'),
     (_Tip.light, 'Good light'),
-    (_Tip.sharp, 'Flat and sharp'),
+    (_Tip.sharp, 'In focus'),
   ];
 
   @override

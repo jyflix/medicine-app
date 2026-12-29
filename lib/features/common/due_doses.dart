@@ -12,10 +12,11 @@ import '../../core/state/reads.dart';
 import 'doses.dart';
 import 'every_minute.dart';
 import 'layout.dart' show lineWidth, unbroken;
+import 'one_line.dart';
 
-/// What has to be taken now, as one slim capsule: the medicine in one half, "Take" in the
-/// other. The first half leads to Care. The second one pulls the capsule apart, and once it is
-/// gone there is an Undo.
+/// What has to be taken now, as one slim capsule: the medicine in one half, with the face of
+/// whoever it is for, and "Take" in the other. The first half leads to Care. The second one pulls
+/// the capsule apart, and once it is gone there is an Undo.
 ///
 /// Takes no room while nothing is due, and brings the margins of the page with it.
 class DueDoses extends ConsumerStatefulWidget {
@@ -73,13 +74,9 @@ class _DueDosesState extends ConsumerState<DueDoses> {
     final now = ref.watch(minuteProvider), me = ref.watch(meProvider);
     final doses = _going ?? [...ref.watch(waitingDosesProvider).where((d) => d.isNow(now))];
     final side = pageInset(MediaQuery.sizeOf(context).width);
-    // Said when all of them are for one other person.
     final people = me == null
         ? const <Person>{}
         : {for (final d in doses) personOf(me, d.reminder.patientId)};
-    final whom = people.length == 1 && !people.first.isMe ? givenNameOf(people.first.name) : '';
-    // Large letters leave no room for the details, but whose medicine it is has to be there.
-    final roomy = context.roomy;
     return Unfold(
       child: doses.isEmpty
           ? null
@@ -87,13 +84,12 @@ class _DueDosesState extends ConsumerState<DueDoses> {
               key: ValueKey(_round),
               padding: EdgeInsets.fromLTRB(side, Gap.l, side, 0),
               child: _DueCapsule(
-                title: '${roomy || whom.isEmpty ? '' : '$whom: '}${_named(doses)}, now',
-                details: [
-                  if (roomy && whom.isNotEmpty) 'For $whom',
-                  doses.length == 1
-                      ? doseWords(doses.first.reminder)
-                      : joinWords([for (final d in doses) d.reminder.medicine]),
-                ].join(', '),
+                title: _named(doses),
+                details: doses.length == 1
+                    ? doseWords(doses.first.reminder)
+                    : joinWords([for (final d in doses) d.reminder.medicine]),
+                // Nobody has to be told apart while all of it is for whoever holds the phone.
+                people: people.any((p) => !p.isMe) ? [...people] : const [],
                 take: doses.length == 1 ? 'Take' : 'Take all',
                 spoken: 'Take ${doses.length == 1 ? '' : 'all '}${_named(doses)}',
                 grains: [
@@ -112,6 +108,7 @@ class _DueCapsule extends StatefulWidget {
   const _DueCapsule({
     required this.title,
     required this.details,
+    required this.people,
     required this.take,
     required this.spoken,
     required this.grains,
@@ -121,6 +118,9 @@ class _DueCapsule extends StatefulWidget {
   });
 
   final String title, details, take, spoken;
+
+  /// Who takes it. Empty when that needs no word.
+  final List<Person> people;
 
   /// The colours of what is inside.
   final List<Color> grains;
@@ -166,17 +166,20 @@ class _DueCapsuleState extends State<_DueCapsule> with SingleTickerProviderState
     child: LayoutBuilder(
       builder: (context, box) {
         final last = lineWidth(widget.take, _takeStyle(context), MediaQuery.textScalerOf(context));
-        final seam = box.maxWidth - math.max(92.0, last + _ends);
+        final wide = math.max(92.0, last + _ends);
         return IgnorePointer(
           ignoring: widget.opens,
-          child: AnimatedBuilder(animation: _run, builder: (context, _) => _capsule(context, seam)),
+          child: AnimatedBuilder(
+            animation: _run,
+            builder: (context, _) => _capsule(context, box.maxWidth - wide, wide),
+          ),
         );
       },
     ),
   );
 
-  /// The two halves meet at [seam].
-  Widget _capsule(BuildContext context, double seam) {
+  /// The two halves meet at [seam], and the last one is [wide].
+  Widget _capsule(BuildContext context, double seam, double wide) {
     final pal = context.pal, still = Motion.reduced(context);
     final t = still ? _run.value.ceilToDouble() : _run.value;
     final fall = _part(t, 0.09, 0.5);
@@ -193,7 +196,7 @@ class _DueCapsuleState extends State<_DueCapsule> with SingleTickerProviderState
               ),
             ),
           ),
-        ExcludeSemantics(excluding: widget.opens, child: _halves(context, seam, t, fall)),
+        ExcludeSemantics(excluding: widget.opens, child: _halves(context, seam, wide, t, fall)),
         if (t > 0 && t < 0.72 && !still)
           Positioned.fill(
             child: IgnorePointer(
@@ -207,7 +210,7 @@ class _DueCapsuleState extends State<_DueCapsule> with SingleTickerProviderState
   }
 
   /// Flung a little apart first, then each falls to its own side.
-  Widget _halves(BuildContext context, double seam, double t, double fall) {
+  Widget _halves(BuildContext context, double seam, double wide, double t, double fall) {
     final pal = context.pal;
     final apart = 13 * Motion.out.transform(_part(t, 0, 0.16));
     final hop = math.sin(fall * math.pi) * 7, drop = fall * fall * 34;
@@ -219,14 +222,22 @@ class _DueCapsuleState extends State<_DueCapsule> with SingleTickerProviderState
         child: Transform.rotate(angle: side * turn * fall, child: child),
       ),
     );
-    return IntrinsicHeight(
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          SizedBox(width: seam, child: half(_first(context, pal, seam), side: -1, turn: 0.05)),
-          Expanded(child: half(_last(context, pal), side: 1, turn: 0.2)),
-        ],
-      ),
+    return Stack(
+      clipBehavior: Clip.none,
+      children: [
+        Padding(
+          padding: EdgeInsets.only(right: wide),
+          child: half(_first(context, pal, seam), side: -1, turn: 0.05),
+        ),
+        // As high as the first one.
+        Positioned(
+          top: 0,
+          bottom: 0,
+          right: 0,
+          width: wide,
+          child: half(_last(context, pal), side: 1, turn: 0.2),
+        ),
+      ],
     );
   }
 
@@ -242,47 +253,69 @@ class _DueCapsuleState extends State<_DueCapsule> with SingleTickerProviderState
   BorderRadius get _leftEnd => BorderRadius.horizontal(left: _round, right: _lip);
   BorderRadius get _rightEnd => BorderRadius.horizontal(left: _lip, right: _round);
 
-  Widget _first(BuildContext context, Pal pal, double width) => Pressable(
-    onTap: () => context.go(Paths.customerCare),
-    label: '${widget.title}. ${widget.details}',
-    hint: 'Opens Care',
-    depth: 0.985,
-    shape: RoundedRectangleBorder(borderRadius: _leftEnd),
-    child: Container(
-      constraints: const BoxConstraints(minHeight: 60),
-      alignment: Alignment.centerLeft,
-      padding: const EdgeInsets.fromLTRB(24, 9, 14, 9),
-      decoration: BoxDecoration(color: pal.primary, borderRadius: _leftEnd),
-      child: Swap(
+  Widget _first(BuildContext context, Pal pal, double width) {
+    final people = widget.people, face = context.roomy && people.isNotEmpty;
+    final whom = joinWords([for (final p in people) p.isMe ? 'you' : givenNameOf(p.name)]);
+    return Pressable(
+      onTap: () => context.go(Paths.customerCare),
+      label: '${widget.title}, now. ${whom.isEmpty ? '' : 'For $whom, '}${widget.details}',
+      hint: 'Opens Care',
+      depth: 0.985,
+      shape: RoundedRectangleBorder(borderRadius: _leftEnd),
+      child: Container(
+        constraints: const BoxConstraints(minHeight: 60),
         alignment: Alignment.centerLeft,
-        child: Column(
-          key: ValueKey(widget.title),
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(
-              widget.title,
-              maxLines: 3,
-              overflow: TextOverflow.ellipsis,
-              style: unbroken(
-                context,
-                widget.title,
-                context.text.titleMedium!.copyWith(color: pal.onPrimary),
-                width - 38,
-              ),
-            ),
-            if (context.roomy)
-              Text(
-                widget.details,
-                maxLines: 2,
-                overflow: TextOverflow.ellipsis,
-                style: context.text.bodySmall!.copyWith(color: pal.onPrimary, height: 1.3),
-              ),
-          ],
+        padding: EdgeInsets.fromLTRB(face ? 12 : 24, 9, 12, 9),
+        decoration: BoxDecoration(color: pal.primary, borderRadius: _leftEnd),
+        child: Swap(
+          alignment: Alignment.centerLeft,
+          child: KeyedSubtree(
+            key: ValueKey(widget.title),
+            child: context.roomy ? _facts(context, pal) : _large(context, pal, whom, width - 36),
+          ),
         ),
       ),
-    ),
-  );
+    );
+  }
+
+  /// The face, the medicine and how much of it.
+  Widget _facts(BuildContext context, Pal pal) {
+    final small = context.text.bodySmall!.copyWith(color: pal.onPrimary, height: 1.3);
+    return Row(
+      spacing: Gap.m,
+      children: [
+        if (widget.people case [final person])
+          Avatar(name: person.name, tint: person.tint, size: 36)
+        else if (widget.people.isNotEmpty)
+          AvatarStack(people: [for (final p in widget.people) (name: p.name, tint: p.tint)]),
+        Expanded(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              OneLine(
+                widget.title,
+                style: context.text.titleMedium!.copyWith(color: pal.onPrimary),
+              ),
+              OneLine(widget.details, style: small, least: 1),
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+
+  /// Very large letters leave no room for all of that, but whose medicine it is has to be there.
+  Widget _large(BuildContext context, Pal pal, String whom, double width) {
+    final words = widget.people.length == 1 ? '$whom: ${widget.title}' : widget.title;
+    final style = context.text.titleMedium!.copyWith(color: pal.onPrimary);
+    return Text(
+      words,
+      maxLines: 3,
+      overflow: TextOverflow.ellipsis,
+      style: unbroken(context, words, style, width),
+    );
+  }
 
   Widget _last(BuildContext context, Pal pal) => Pressable(
     onTap: widget.onTake,

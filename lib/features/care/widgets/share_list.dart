@@ -17,15 +17,15 @@ Future<void> shareReminders(BuildContext context, WidgetRef ref) async {
     ref.read(remindersProvider).where((r) => r.active && !(r.endsOn?.isBefore(today) ?? false)),
   );
   if (lists.isEmpty) {
-    Toast.show(context, 'Every reminder is paused, so there is nothing to share.', tone: Tone.warn);
+    Toast.show(context, 'All reminders are paused', tone: Tone.warn);
     return;
   }
   var chosen = lists.keys.toList();
   if (lists.length > 1) {
     final picked = await showAppSheet<List<Person>>(
       context,
-      title: 'Whose medicines?',
-      builder: (context) => _Whose(lists),
+      title: 'Share medicines',
+      builder: (context) => _Whose(chosen),
     );
     if (picked == null || !context.mounted) return;
     chosen = picked;
@@ -56,9 +56,9 @@ String medicineList(Map<String, List<Reminder>> people, DateTime today) => [
 ].join('\n\n');
 
 class _Whose extends StatelessWidget {
-  const _Whose(this.lists);
+  const _Whose(this.people);
 
-  final Map<Person, List<Reminder>> lists;
+  final List<Person> people;
 
   @override
   Widget build(BuildContext context) {
@@ -66,19 +66,16 @@ class _Whose extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        for (final MapEntry(key: person, value: reminders) in lists.entries)
+        for (final person in people)
           PanelRow(
-            leading: Avatar(name: person.name, tint: person.tint, size: 42),
-            title: person.isMe ? 'Yours' : person.name,
-            subtitle: count(reminders.length, 'medicine'),
+            leading: ExcludeSemantics(
+              child: Avatar(name: person.name, tint: person.tint, size: 42),
+            ),
+            title: person.isMe ? 'You' : person.name,
             onTap: () => choose([person]),
           ),
         const SizedBox(height: Gap.m),
-        CapsuleButton(
-          label: 'Share all of them',
-          tone: ButtonTone.soft,
-          onPressed: () => choose(lists.keys.toList()),
-        ),
+        CapsuleButton(label: 'Share all', tone: ButtonTone.soft, onPressed: () => choose(people)),
       ],
     );
   }

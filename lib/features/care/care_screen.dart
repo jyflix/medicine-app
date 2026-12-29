@@ -162,7 +162,7 @@ class _CareViewState extends ConsumerState<_CareView> {
       subtitle: nothing || reminders.isEmpty ? null : dayTitle(day, today),
       controller: _scroll,
       actions: [
-        if (!nothing) RoundButton(icon: Icons.add_rounded, label: 'Add a reminder', onTap: add),
+        if (!nothing) RoundButton(icon: Icons.add_rounded, label: 'Add reminder', onTap: add),
         const BasketButton(),
       ],
       slivers: nothing
@@ -171,11 +171,9 @@ class _CareViewState extends ConsumerState<_CareView> {
                 hasScrollBody: false,
                 child: EmptyState(
                   art: const Spot(SpotKind.reminders, size: 190),
-                  title: 'Never miss a dose',
-                  body:
-                      'Add the medicines you or your family take. The phone reminds you, and '
-                      'you tick each dose off here.',
-                  action: 'Add a medicine',
+                  title: 'No reminders yet',
+                  body: 'Get reminded of every dose',
+                  action: 'Add reminder',
                   onAction: add,
                 ),
               ),
@@ -198,6 +196,7 @@ class _CareViewState extends ConsumerState<_CareView> {
                       onAnswer: _answer,
                     ),
                   ),
+                  top: Gap.m,
                 ),
               ],
               piece(
@@ -248,13 +247,13 @@ class _CareViewState extends ConsumerState<_CareView> {
       padding: const EdgeInsets.symmetric(horizontal: 6),
       child: LayoutBuilder(
         builder: (context, box) {
-          final beside = box.maxWidth >= 304 && MediaQuery.textScalerOf(context).scale(10) < 12.6;
+          final beside = !context.largeLetters;
           final week = WeekStrip(
             today: today,
             selected: day,
             onPick: _pick,
-            // On a small phone rather fewer days than ones that take aiming at.
-            days: days.sublist(days.length - (box.maxWidth ~/ 48).clamp(4, days.length)),
+            // On a very small phone rather fewer days than ones that take aiming at.
+            days: days.sublist(days.length - (box.maxWidth ~/ 44).clamp(4, days.length)),
           );
           final ring = GestureDetector(
             behavior: HitTestBehavior.opaque,
@@ -282,7 +281,7 @@ class _CareViewState extends ConsumerState<_CareView> {
                     week,
                     const SizedBox(height: Gap.l),
                     ring,
-                    const SizedBox(height: 18),
+                    const SizedBox(height: 20),
                   ]
                 // What is due now comes first where there is little room.
                 : [
@@ -322,7 +321,7 @@ class _RingAndWords extends StatelessWidget {
   Widget build(BuildContext context) => LayoutBuilder(
     builder: (context, box) {
       final size = beside
-          ? (box.maxWidth * 0.434).clamp(128.0, 184.0)
+          ? (box.maxWidth * 0.4).clamp(100.0, 176.0)
           : (MediaQuery.sizeOf(context).height * 0.2).clamp(112.0, 176.0);
       final day = tally(this.day, doses);
       final ring = DoseRing(
@@ -346,9 +345,9 @@ class _RingAndWords extends StatelessWidget {
         padding: const EdgeInsets.symmetric(horizontal: 12),
         child: beside
             ? Row(
+                spacing: Gap.l,
                 children: [
                   ring,
-                  const SizedBox(width: 16),
                   Expanded(child: words),
                 ],
               )
@@ -371,19 +370,17 @@ class _Invitation extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Panel(
-    padding: EdgeInsets.all(context.largeLetters ? Gap.l : Gap.xl),
+    padding: const EdgeInsets.all(Gap.xl),
     child: Column(
       children: [
         const Spot(SpotKind.reminders, size: 130),
         const SizedBox(height: Gap.m),
-        Text('Never miss a dose', textAlign: TextAlign.center, style: context.text.headlineSmall),
-        const SizedBox(height: 6),
+        Text('Medicine reminders', textAlign: TextAlign.center, style: context.text.headlineSmall),
+        const SizedBox(height: 4),
         Text(
           switch (fresh) {
-            (final rx, _) =>
-              'We know the times from the prescription for ${givenNameOf(rx.patientName)}. The phone '
-                  'reminds you, and you tick each dose off here.',
-            null => 'Add the medicines you or your family take, and tick each dose off here.',
+            (final rx, _) => 'From the prescription for ${givenNameOf(rx.patientName)}',
+            null => 'Get reminded of every dose',
           },
           textAlign: TextAlign.center,
           style: context.text.bodyMedium!.copyWith(color: context.pal.muted),
@@ -392,10 +389,10 @@ class _Invitation extends StatelessWidget {
         switch (fresh) {
           (final rx, final open) => CapsuleButton(
             label: startWords(open),
-            icon: context.largeLetters ? null : Icons.alarm_add_rounded,
+            icon: Icons.alarm_add_rounded,
             onPressed: () => openStart(context, rx),
           ),
-          null => CapsuleButton(label: 'Add a medicine', onPressed: onAdd),
+          null => CapsuleButton(label: 'Add reminder', icon: Icons.add_rounded, onPressed: onAdd),
         },
       ],
     ),

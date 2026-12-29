@@ -8,7 +8,7 @@ import '../../common/tube_steps.dart';
 import 'letters.dart';
 import 'rx_look.dart';
 
-/// What happened to a prescription so far: sent, being checked, approved or not.
+/// What happened to a prescription so far: uploaded, under review, approved or rejected.
 class RxStory extends StatelessWidget {
   const RxStory(
     this.rx, {
@@ -27,7 +27,7 @@ class RxStory extends StatelessWidget {
   final DateTime now;
 
   /// The numbers of the orders that wait for the answer, or for another prescription when this
-  /// one was not accepted.
+  /// one was rejected.
   final List<String> orders;
 
   /// When there will be an answer.
@@ -48,7 +48,7 @@ class RxStory extends StatelessWidget {
             TubeStep(
               fill: line.value,
               mark: const StepMark(Icons.check_rounded),
-              title: 'Sent',
+              title: 'Uploaded',
               body: wholeTimes(dayTimeLabel(rx.createdAt, now)),
             ),
             TubeStep(
@@ -62,17 +62,14 @@ class RxStory extends StatelessWidget {
                       )
                     : const StepMark(Icons.check_rounded, key: ValueKey('done')),
               ),
-              title: waiting ? 'Being checked' : 'Checked',
+              title: waiting ? 'Under review' : 'Reviewed',
               body: wholeTimes(
                 waiting
                     ? [
                         if (soon.isNotEmpty) soon,
-                        if (orders.isNotEmpty)
-                          '${joinWords(orders)} ${orders.length == 1 ? 'goes' : 'go'} on after that.',
-                      ].join(' ')
-                    : by == null || at == null
-                    ? [if (by != null) 'By $by', if (at != null) dayTimeLabel(at, now)].join()
-                    : 'By $by ${whenWords(at, now)}',
+                        if (orders.isNotEmpty) 'Then we pack ${joinWords(orders)}',
+                      ].join('. ')
+                    : [if (by != null) 'By $by', if (at != null) dayLabel(at, now)].join(', '),
               ),
             ),
             // Told to those who hear the page, too.
@@ -94,8 +91,8 @@ class RxStory extends StatelessWidget {
                       ? StepMark(Icons.close_rounded, color: pal.bad)
                       : StepMark(rx.icon(now), color: rx.isOver(now) ? pal.muted : pal.good),
                 ),
-                title: told ? rx.label(now) : 'Ready to order from',
-                body: told ? _answer : 'With its medicines in a basket for you.',
+                title: told ? rx.label(now) : RxStatus.approved.label,
+                body: told ? _answer : '',
                 ahead: !told,
               ),
             ),
@@ -108,21 +105,17 @@ class RxStory extends StatelessWidget {
   String get _answer {
     if (rx.status == RxStatus.rejected) {
       return switch (orders) {
-        [] => 'Send a new photo, and we look again.',
-        [final order] => '$order waits for a new photo.',
-        final orders => '${joinWords(orders)} wait for a new photo.',
+        [] => 'Upload a new photo',
+        [final order] => '$order needs a new photo',
+        final orders => '${joinWords(orders)} need a new photo',
       };
     }
-    if (rx.usedOn != null) return 'It was good for one order. Ask your doctor for a new one.';
+    const again = 'Ask your doctor for a new one';
+    if (rx.usedOn != null) return 'It was for one order. $again';
     final until = rx.validUntil;
-    if (until == null) return 'You can order from it.';
-    if (rx.isOver(now)) {
-      return 'It was valid until ${dateLabel(until, now)}. Ask your doctor for a new one.';
-    }
-    if (rx.onceOnly) return 'It is good for one order, until ${dateLabel(until, now)}.';
-    final days = daysBetween(now, until);
-    return days == 0
-        ? 'Today is the last day to order from it.'
-        : 'Valid until ${dateLabel(until, now)}, ${count(days, 'more day')}.';
+    if (until == null) return 'Ready to order';
+    if (rx.isOver(now)) return 'Ended ${dateLabel(until, now)}. $again';
+    final day = daysBetween(now, until) == 0 ? 'today' : dateLabel(until, now);
+    return rx.onceOnly ? 'For one order, until $day' : 'Valid until $day';
   }
 }

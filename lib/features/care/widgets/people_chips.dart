@@ -26,7 +26,7 @@ class _PeopleChipsState extends ConsumerState<PeopleChips> {
     _before = {...?ref.read(meProvider)?.patients.map((p) => p.id)};
     final added = await showAppSheet<bool>(
       context,
-      title: 'Who is it for?',
+      title: 'Add person',
       builder: (_) => const _NewPerson(),
     );
     if (added != true) return _before = null;
@@ -65,8 +65,8 @@ class _PeopleChipsState extends ConsumerState<PeopleChips> {
             },
           ),
         _PersonChip(
-          label: 'Someone else',
-          spoken: 'Someone else',
+          label: 'Add',
+          spoken: 'Add person',
           leading: SizedBox.square(
             dimension: 30,
             child: Icon(Icons.person_add_alt_1_rounded, size: 19, color: context.pal.primaryText),
@@ -186,7 +186,7 @@ class _NewPersonState extends ConsumerState<_NewPerson> {
           maxLength: 60,
           capitalization: TextCapitalization.words,
           textInputAction: TextInputAction.done,
-          validator: (name) => name!.trim().isEmpty ? 'Please enter a name.' : null,
+          validator: (name) => name!.trim().isEmpty ? 'Enter a name' : null,
         ),
         const SizedBox(height: Gap.m),
         ChoiceChips(
@@ -197,7 +197,7 @@ class _NewPersonState extends ConsumerState<_NewPerson> {
         ),
         const SizedBox(height: Gap.xl),
         CapsuleButton(
-          label: 'Add to family',
+          label: 'Add person',
           celebrate: false,
           onPressed: () => checkForm(_form) ? _save() : null,
         ),

@@ -228,12 +228,12 @@ enum Told {
 
 /// What a pharmacist has said about a prescription.
 enum RxStatus {
-  pending('Being checked'),
+  pending('Under review'),
   approved('Approved'),
 
   /// The paper is no good. One that only lacks some medicines is still [approved], see
   /// `Prescription.lacks`.
-  rejected('Not accepted');
+  rejected('Rejected');
 
   const RxStatus(this.label);
   final String label;

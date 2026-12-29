@@ -24,6 +24,8 @@ import 'haptics.dart';
 import 'launch.dart';
 import 'leftovers.dart';
 
+export 'package:image_picker/image_picker.dart' show ImageSource;
+
 /// Brings photos into the app, from the camera or the phone's gallery: a prescription, a
 /// product, something to show in a chat.
 ///
@@ -41,22 +43,27 @@ abstract final class Photos {
   @visibleForTesting
   static ImagePicker picker = ImagePicker();
 
+  /// Whether this phone can take a photo.
+  static bool get hasCamera => picker.supportsImageSource(ImageSource.camera);
+
   /// Lets the person take or choose one photo, and stores it. Completes with the id to put in
   /// a record and to show with `StoredPhoto`, or null when they changed their mind.
   ///
   /// Anything that goes wrong is explained in the sheet, where they can try again. In demo
   /// mode it also offers three made-up prescriptions. Turn [samples] off where those make no
-  /// sense, such as for the photo of a product.
+  /// sense, such as for the photo of a product. A page that has buttons for the camera and the
+  /// gallery itself says which one was tapped, and that opens at once: [from].
   static Future<String?> pick(
     BuildContext context, {
     String title = 'Add a photo',
     bool samples = true,
+    ImageSource? from,
   }) {
     final backend = ProviderScope.containerOf(context, listen: false).read(backendProvider);
     return showAppSheet<String>(
       context,
       title: title,
-      builder: (_) => _PhotoSheet(backend: backend, samples: samples && backend.isDemo),
+      builder: (_) => _PhotoSheet(backend: backend, samples: samples && backend.isDemo, from: from),
     );
   }
 
@@ -71,13 +78,10 @@ abstract final class Photos {
     final png = starts(const [0x89, 0x50, 0x4E, 0x47]);
     final webp = starts('RIFF'.codeUnits) && starts('WEBP'.codeUnits, 8);
     if (!jpeg && !png && !webp) {
-      throw const AppFault(
-        'photo',
-        'The app cannot show this kind of file. Please choose a photo.',
-      );
+      throw const AppFault('photo', 'The app cannot show this kind of file. Choose a photo.');
     }
     if (bytes.length > maxBytes) {
-      throw const AppFault('photo', 'This photo is too large. Please choose a smaller one.');
+      throw const AppFault('photo', 'This photo is too large. Choose a smaller one.');
     }
     try {
       final buffer = await ui.ImmutableBuffer.fromUint8List(bytes);
@@ -91,7 +95,7 @@ abstract final class Photos {
     return png ? _pngWithoutTrail(bytes) : bytes;
   }
 
-  static const _damaged = AppFault('photo', 'This photo is damaged. Please choose another one.');
+  static const _damaged = AppFault('photo', 'This photo is damaged. Choose another one.');
 
   /// A PNG is a row of parts, and some of them can hold notes, such as when and with what it was
   /// made. Copies the file without those.
@@ -170,10 +174,13 @@ abstract final class Photos {
 typedef _Trouble = ({String words, bool settings});
 
 class _PhotoSheet extends StatefulWidget {
-  const _PhotoSheet({required this.backend, required this.samples});
+  const _PhotoSheet({required this.backend, required this.samples, required this.from});
 
   final Backend backend;
   final bool samples;
+
+  /// Opens at once. Null lets the person choose here.
+  final ImageSource? from;
 
   @override
   State<_PhotoSheet> createState() => _PhotoSheetState();
@@ -195,7 +202,17 @@ class _PhotoSheetState extends State<_PhotoSheet> {
   @override
   void initState() {
     super.initState();
-    if (!kIsWeb && defaultTargetPlatform == TargetPlatform.android) unawaited(_lookForLost());
+    unawaited(_begin());
+  }
+
+  Future<void> _begin() async {
+    if (!kIsWeb && defaultTargetPlatform == TargetPlatform.android) await _lookForLost();
+    final from = widget.from;
+    // One that was lost comes first, or somebody would have to take it twice.
+    if (from == null || _found != null || _away || !mounted) return;
+    await _open(from);
+    // Whoever came back without a photo is where they started.
+    if (!_saving && _trouble == null) _close();
   }
 
   Future<void> _lookForLost() async {
@@ -210,7 +227,7 @@ class _PhotoSheetState extends State<_PhotoSheet> {
     }
   }
 
-  void _close(String id) {
+  void _close([String? id]) {
     if (mounted && (ModalRoute.of(context)?.isCurrent ?? false)) Navigator.pop(context, id);
   }
 
@@ -275,16 +292,15 @@ class _PhotoSheetState extends State<_PhotoSheet> {
           settings: true,
         ),
         PlatformException(code: 'no_available_camera') => (
-          words: 'No camera was found on this phone. Please choose a photo from the gallery.',
+          words: 'No camera was found on this phone. Choose a photo from the gallery.',
           settings: false,
         ),
         // Mostly one that is only kept online. The same photo would fail again.
         PlatformException(code: 'no_valid_image_uri') => (
-          words:
-              'Your phone could not open this photo. Please choose another one or take a new one.',
+          words: 'Your phone could not open this photo. Choose another one or take a new one.',
           settings: false,
         ),
-        _ => (words: 'This photo could not be added. Please try again.', settings: false),
+        _ => (words: 'This photo could not be added. Try again.', settings: false),
       };
     });
   }
@@ -298,11 +314,7 @@ class _PhotoSheetState extends State<_PhotoSheet> {
         const SizedBox(height: Gap.s),
         Shaker(
           key: _shaker,
-          child: _Choices(
-            busy: _saving,
-            camera: Photos.picker.supportsImageSource(ImageSource.camera),
-            onPick: _open,
-          ),
+          child: _Choices(busy: _saving, camera: Photos.hasCamera, onPick: _open),
         ),
         Unfold(
           child: trouble == null || _saving
@@ -665,10 +677,10 @@ class _Samples extends StatelessWidget {
     child: Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Text('Or use a sample', style: context.text.titleMedium),
+        Text('Samples', style: context.text.titleMedium),
         const SizedBox(height: 2),
         Text(
-          'The pharmacist in the demo can only read these.',
+          'The demo can only read these',
           style: context.text.bodyMedium!.copyWith(color: context.pal.muted),
         ),
         const SizedBox(height: Gap.m),

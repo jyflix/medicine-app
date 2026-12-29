@@ -27,6 +27,8 @@ class Avatar extends StatelessWidget {
   Widget build(BuildContext context) {
     final pal = context.pal;
     final (back, ink) = _tintOf(context, tint);
+    // On a small one there is room for one letter that can be read.
+    final small = size < 28, letters = _initialsOf(name);
     return Semantics(
       label: switch (online) {
         null => name,
@@ -43,7 +45,12 @@ class Avatar extends StatelessWidget {
             painter: _AvatarPainter(back: back, dot: dot, lit: lit, on: pal.good, off: pal.muted),
             child: child,
           ),
-          child: _Initials(_initialsOf(name), size: size, ink: ink),
+          child: _Initials(
+            small ? letters.characters.first : letters,
+            size: size,
+            ink: ink,
+            share: small ? 0.52 : 0.37,
+          ),
         ),
       ),
     );
@@ -160,11 +167,14 @@ String _initialsOf(String name) {
 }
 
 class _Initials extends StatelessWidget {
-  const _Initials(this.letters, {required this.size, required this.ink});
+  const _Initials(this.letters, {required this.size, required this.ink, this.share = 0.37});
 
   final String letters;
   final double size;
   final Color ink;
+
+  /// How large the letters are, compared with the circle.
+  final double share;
 
   @override
   Widget build(BuildContext context) => SizedBox.square(
@@ -176,7 +186,7 @@ class _Initials extends StatelessWidget {
         textScaler: TextScaler.noScaling,
         style: TextStyle(
           fontFamily: kDisplayFont,
-          fontSize: size * 0.37,
+          fontSize: size * share,
           fontWeight: FontWeight.w600,
           height: 1,
           letterSpacing: -0.2,

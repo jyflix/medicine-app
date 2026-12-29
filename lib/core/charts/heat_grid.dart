@@ -779,24 +779,28 @@ class _MonthGridState extends State<_MonthGrid> with TickerProviderStateMixin {
           ),
           const SizedBox(height: Gap.s),
           ExcludeSemantics(
-            child: Wrap(
-              spacing: Gap.l,
-              runSpacing: Gap.xs,
-              children: [
-                for (final (color, words) in [
-                  (pal.primary, 'All taken'),
-                  (pal.heat(0.18), 'Some taken'),
-                  (pal.line, 'Missed'),
-                ])
-                  Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      SeriesSwatch(mark: SeriesMark.bar, color: color),
-                      const SizedBox(width: 7),
-                      Flexible(child: Text(words, style: context.text.bodySmall)),
-                    ],
-                  ),
-              ],
+            child: Padding(
+              // Starts where the first number does.
+              padding: const EdgeInsets.symmetric(horizontal: Gap.m),
+              child: Wrap(
+                spacing: Gap.xl,
+                runSpacing: Gap.xs,
+                children: [
+                  for (final (color, words) in [
+                    (pal.primary, 'All'),
+                    (pal.heat(0.18), 'Some'),
+                    (pal.line, 'None'),
+                  ])
+                    Row(
+                      mainAxisSize: MainAxisSize.min,
+                      spacing: 7,
+                      children: [
+                        SeriesSwatch(mark: SeriesMark.bar, color: color),
+                        Flexible(child: Text(words, style: context.text.bodySmall)),
+                      ],
+                    ),
+                ],
+              ),
             ),
           ),
         ],

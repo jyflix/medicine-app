@@ -11,11 +11,17 @@ import '../../common/dose_capsule.dart';
 import '../../common/doses.dart';
 import '../../common/every_minute.dart';
 import '../../common/in_language.dart';
+import '../../common/one_line.dart';
 import 'letters.dart';
+import 'row_button.dart';
 import 'small_button.dart';
 
-/// One dose of the day: a capsule in its medicine's colours that is pulled apart when the dose
-/// is taken. Tap the capsule, drag it open, or use the buttons under it.
+/// How a dose that can be answered stands to the clock, and whether its time has just come.
+typedef _Moment = ({Timing timing, bool isNow});
+
+/// One dose of the day: when it is due and for whom, the medicine and how much of it, and a round
+/// button that ticks it off. Its capsule, in the colours of the medicine, can be tapped or pulled
+/// apart as well.
 class DoseRow extends StatefulWidget {
   const DoseRow({
     super.key,
@@ -25,7 +31,6 @@ class DoseRow extends StatefulWidget {
     this.showPerson = true,
     this.asks = false,
     this.locked = false,
-    this.settled = false,
   });
 
   final Dose dose;
@@ -34,14 +39,11 @@ class DoseRow extends StatefulWidget {
   final Person? person;
   final bool showPerson;
 
-  /// Shows its buttons without being asked, for a dose that is due or was missed.
+  /// Shows its buttons without being asked, for a dose that was missed.
   final bool asks;
 
-  /// On a day that has not come yet, or long after it, nothing can be ticked off.
+  /// On a day that has not come yet nothing can be ticked off.
   final bool locked;
-
-  /// Answered some time ago, so taking it back is not what anybody came for.
-  final bool settled;
 
   /// The answer, or null to take it back. `from` is the middle of the capsule on the screen.
   final void Function(DoseState? answer, Offset from) onAnswer;
@@ -162,20 +164,25 @@ class DoseRowState extends State<DoseRow> with TickerProviderStateMixin {
       onHorizontalDragUpdate: live ? _pull : null,
       onHorizontalDragEnd: live ? (d) => _letGo(d.primaryVelocity ?? 0) : null,
       onHorizontalDragCancel: live ? () => _letGo(0) : null,
-      child: EveryMinute<Timing?>(
-        read: (now) => live ? widget.dose.timing(now) : null,
+      child: EveryMinute<_Moment?>(
+        read: (now) =>
+            live ? (timing: widget.dose.timing(now), isNow: widget.dose.isNow(now)) : null,
         builder: _row,
       ),
     );
   }
 
-  /// [timing] is null when there is nothing to answer.
-  Widget _row(BuildContext context, Timing? timing) {
-    final dose = widget.dose, opens = timing != null && !widget.asks;
-    void toggle() => setState(() => _choices = !_choices);
+  void _toggle() => setState(() => _choices = !_choices);
+
+  /// [moment] is null when there is nothing to answer.
+  Widget _row(BuildContext context, _Moment? moment) {
+    final dose = widget.dose, large = context.largeLetters, end = _end(moment);
     final facts = ClipRect(
       key: _words,
-      child: Padding(padding: const EdgeInsets.fromLTRB(18, 12, 12, 12), child: _facts(context)),
+      child: Padding(
+        padding: EdgeInsets.fromLTRB(_side, large ? 60 : 12, 0, 12),
+        child: _facts(context, moment),
+      ),
     );
     final spoken = [
       dose.reminder.medicine,
@@ -186,84 +193,147 @@ class DoseRowState extends State<DoseRow> with TickerProviderStateMixin {
       ] else
         dose.outcome,
     ].join(', ');
+    // One that asks has its buttons right below.
+    final body = moment != null && !widget.asks
+        ? Pressable(
+            onTap: _toggle,
+            depth: 0.985,
+            label: spoken,
+            hint: _choices ? 'Hides the choices' : 'Shows what you can do',
+            child: facts,
+          )
+        : Semantics(container: true, label: spoken, excludeSemantics: true, child: facts);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         Stack(
           children: [
-            if (opens)
-              Pressable(
-                onTap: toggle,
-                depth: 0.985,
-                label: spoken,
-                hint: _choices ? 'Hides the choices' : 'Shows what you can do',
-                child: facts,
-              )
-            else if (dose.isOpen)
-              Semantics(container: true, label: spoken, excludeSemantics: true, child: facts)
-            else
-              facts,
+            Row(
+              crossAxisAlignment: large ? CrossAxisAlignment.start : CrossAxisAlignment.center,
+              children: [
+                Expanded(child: body),
+                if (large) const SizedBox(width: _side) else _place(end),
+              ],
+            ),
             Positioned(
-              left: 18,
-              top: 12,
+              left: _side,
+              top: large ? 8 : 0,
+              bottom: large ? null : 0,
               // Screen readers have the buttons for this.
               child: ExcludeSemantics(
-                child: GestureDetector(
-                  behavior: HitTestBehavior.opaque,
-                  // Long before its time a stray tap should not count as taken.
-                  onTap: timing == null ? null : (timing == Timing.early ? toggle : _take),
-                  child: _picture(context),
+                child: Center(
+                  widthFactor: 1,
+                  heightFactor: large ? 1 : null,
+                  child: GestureDetector(
+                    behavior: HitTestBehavior.opaque,
+                    // Long before its time a stray tap should not count as taken.
+                    onTap: moment == null
+                        ? null
+                        : (moment.timing == Timing.early ? _toggle : _take),
+                    child: _picture(context),
+                  ),
                 ),
               ),
             ),
+            if (large) Positioned(top: 8, right: 0, child: _place(end)),
           ],
         ),
-        Unfold(child: timing != null && (widget.asks || _choices) ? _buttons(timing) : null),
+        Unfold(child: moment != null && (widget.asks || _choices) ? _buttons(moment.timing) : null),
       ],
     );
   }
 
-  /// The words beside the capsule, where the half that is being pulled pushes them along. Large
-  /// ones go under it.
-  Widget _facts(BuildContext context) {
-    final pal = context.pal, dose = widget.dose, r = dose.reminder;
-    final undo = Pressable(
-      onTap: () => answer(null),
-      label: 'Undo, ${r.medicine}',
-      shape: const StadiumBorder(),
-      child: Container(
-        constraints: const BoxConstraints(minHeight: 48, minWidth: 48),
-        alignment: Alignment.center,
-        padding: const EdgeInsets.symmetric(horizontal: 6),
-        child: Text(
-          'Undo',
-          style: context.text.labelMedium!.copyWith(
-            color: widget.settled ? pal.muted : pal.primaryText,
-          ),
-        ),
-      ),
+  /// From the edge of the panel to what is in it.
+  static const _side = 18.0;
+
+  /// The button at the end of the row, or the empty margin where there is none.
+  Widget _place(Widget? end) => Padding(
+    padding: EdgeInsets.only(left: end == null ? 0 : 4, right: end == null ? 0 : 14),
+    child: Swap(
+      child: end ?? const SizedBox(width: _side, height: RowButton.room),
+    ),
+  );
+
+  /// Ticks it off, or takes that back.
+  Widget? _end(_Moment? moment) {
+    final medicine = widget.dose.reminder.medicine;
+    Widget tick(RowTone tone, String label, VoidCallback onTap) => RowButton(
+      key: const ValueKey('tick'),
+      icon: Icons.check_rounded,
+      tone: tone,
+      label: label,
+      haptic: false,
+      onTap: onTap,
     );
-    final reads = dose.isOpen ? widget.person?.reads : null;
+    if (!widget.dose.isOpen) {
+      return widget.locked
+          ? null
+          : RowButton(
+              key: const ValueKey('undo'),
+              icon: Icons.undo_rounded,
+              tone: RowTone.plain,
+              label: 'Undo, $medicine',
+              haptic: false,
+              onTap: () => answer(null),
+            );
+    }
+    if (moment == null || widget.asks) return null;
+    return switch (moment.timing) {
+      // Too early to count at once, so it only opens the choices, as the row itself does.
+      Timing.early => ExcludeSemantics(
+        key: const ValueKey('early'),
+        child: tick(RowTone.quiet, 'Take $medicine', _toggle),
+      ),
+      Timing.due => tick(moment.isNow ? RowTone.strong : RowTone.soft, 'Take $medicine', _take),
+      Timing.late => tick(RowTone.warn, '$medicine was taken', _take),
+    };
+  }
+
+  /// The words beside the capsule, where the half that is being pulled pushes them along. Very
+  /// large ones go under it.
+  Widget _facts(BuildContext context, _Moment? moment) {
+    final pal = context.pal, dose = widget.dose, r = dose.reminder, open = dose.isOpen;
+    final reads = open ? widget.person?.reads : null;
     final words = Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Text(
-          r.medicine,
-          maxLines: 3,
-          overflow: TextOverflow.ellipsis,
-          style: context.text.titleMedium!.copyWith(color: dose.isOpen ? pal.ink : pal.muted),
+        FittedBox(
+          fit: BoxFit.scaleDown,
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            spacing: 10,
+            children: [
+              Text(
+                clockLabel(dose.dueAt),
+                style: numberStyle(
+                  14,
+                  color: !open
+                      ? pal.muted
+                      : moment?.timing == Timing.late
+                      ? pal.warn
+                      : pal.primaryText,
+                ),
+              ),
+              if (widget.person case final p? when widget.showPerson) PersonLine(p),
+            ],
+          ),
         ),
-        const SizedBox(height: 1),
+        const SizedBox(height: 3),
+        OneLine(
+          r.medicine,
+          style: context.text.titleMedium!.copyWith(color: open ? pal.ink : pal.muted),
+        ),
         Swap(
           alignment: Alignment.topLeft,
-          child: Text(
+          child: OneLine(
             _armed
-                ? 'Let go to mark it taken'
-                : dose.isOpen
+                ? 'Let go to take it'
+                : open
                 ? doseWords(r)
                 : wholeTimes(dose.outcome),
-            key: ValueKey((_armed, dose.isOpen, dose.outcome)),
-            style: context.text.bodySmall,
+            key: ValueKey((_armed, open, dose.outcome)),
+            style: context.text.bodySmall!,
+            least: 1,
           ),
         ),
         Unfold(
@@ -273,61 +343,19 @@ class DoseRowState extends State<DoseRow> with TickerProviderStateMixin {
             final words => InLanguage(reads!, words, key: ValueKey(words)),
           },
         ),
-        if (widget.person case final p? when widget.showPerson)
-          Padding(padding: const EdgeInsets.only(top: 5), child: PersonLine(p)),
       ],
     );
-    final end = Swap(
-      alignment: Alignment.centerRight,
-      child: dose.isOpen
-          ? Padding(
-              key: const ValueKey('time'),
-              padding: const EdgeInsets.only(right: 6),
-              child: AnimatedBuilder(
-                animation: _gap,
-                builder: (_, child) =>
-                    Opacity(opacity: (1 - _gap.value / 36).clamp(0, 1), child: child),
-                child: Text(
-                  clockLabel(dose.dueAt),
-                  style: numberStyle(15, weight: FontWeight.w600, color: pal.ink),
-                ),
-              ),
-            )
-          : KeyedSubtree(key: const ValueKey('undo'), child: undo),
-    );
-    if (context.largeLetters) {
-      return Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          ConstrainedBox(
-            constraints: const BoxConstraints(minHeight: 48),
-            child: Align(alignment: Alignment.centerRight, heightFactor: 1, child: end),
-          ),
-          const SizedBox(height: 2),
-          words,
-        ],
-      );
-    }
+    if (context.largeLetters) return words;
     return Row(
       children: [
         const SizedBox(width: CapsuleSize.long + 14),
         Expanded(
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(minHeight: 48),
-            child: Align(
-              alignment: Alignment.centerLeft,
-              heightFactor: 1,
-              child: AnimatedBuilder(
-                animation: _gap,
-                builder: (_, child) =>
-                    Transform.translate(offset: Offset(_gap.value, 0), child: child),
-                child: words,
-              ),
-            ),
+          child: AnimatedBuilder(
+            animation: _gap,
+            builder: (_, child) => Transform.translate(offset: Offset(_gap.value, 0), child: child),
+            child: words,
           ),
         ),
-        const SizedBox(width: 8),
-        end,
       ],
     );
   }
@@ -354,49 +382,48 @@ class DoseRowState extends State<DoseRow> with TickerProviderStateMixin {
     );
   }
 
-  Widget _buttons(Timing timing) {
-    final late = timing == Timing.late, person = widget.person;
-    final who = person == null || person.isMe ? 'you' : givenNameOf(person.name);
-    return Padding(
-      key: const ValueKey('buttons'),
-      padding: const EdgeInsets.fromLTRB(18, 0, 18, 14),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        spacing: 10,
-        children: [
-          if (timing != Timing.due)
-            Text(
-              late
-                  ? 'Did $who take it?'
-                  : wholeTimes('This one is due at ${clockLabel(widget.dose.dueAt)}.'),
-              style: context.text.bodyMedium!.copyWith(color: context.pal.muted),
-            ),
-          AnswerButtons(
-            take: switch (timing) {
-              Timing.early => 'Took it early',
-              Timing.due => 'Take now',
-              Timing.late => 'Took it',
-            },
-            skip: late ? 'Skipped' : 'Skip',
-            onAnswer: answer,
-          ),
-        ],
-      ),
-    );
-  }
+  Widget _buttons(Timing timing) => Padding(
+    key: const ValueKey('buttons'),
+    padding: const EdgeInsets.fromLTRB(_side, 2, _side, 12),
+    child: AnswerButtons(
+      take: switch (timing) {
+        Timing.early => 'Take early',
+        Timing.due => 'Take now',
+        Timing.late => 'Taken',
+      },
+      skip: timing == Timing.late ? 'Skipped' : 'Skip',
+      urges: timing != Timing.early,
+      onAnswer: answer,
+    ),
+  );
 }
 
-/// Taken or skipped, side by side, or one above the other when the words are large.
+/// Taken or skipped, side by side, or one above the other when letters are very large.
 class AnswerButtons extends StatelessWidget {
-  const AnswerButtons({super.key, required this.take, required this.skip, required this.onAnswer});
+  const AnswerButtons({
+    super.key,
+    required this.take,
+    required this.skip,
+    this.urges = true,
+    required this.onAnswer,
+  });
 
   final String take, skip;
+
+  /// Whether taking it is what should happen now, so that its button stands out.
+  final bool urges;
   final ValueChanged<DoseState> onAnswer;
 
   @override
   Widget build(BuildContext context) {
     final buttons = [
-      SmallButton(take, expand: true, onPressed: () => onAnswer(DoseState.taken)),
+      SmallButton(
+        take,
+        icon: Icons.check_rounded,
+        tone: urges ? ButtonTone.primary : ButtonTone.soft,
+        expand: true,
+        onPressed: () => onAnswer(DoseState.taken),
+      ),
       SmallButton(skip, expand: true, onPressed: () => onAnswer(DoseState.skipped)),
     ];
     return context.largeLetters

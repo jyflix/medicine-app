@@ -40,14 +40,14 @@ class _HistoryState extends ConsumerState<History> {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       spacing: Gap.m,
       children: [
-        const SectionTitle('How it went'),
+        const SectionTitle('Doses taken'),
         Panel(
           padding: const EdgeInsets.symmetric(vertical: 18),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               Padding(padding: const EdgeInsets.symmetric(horizontal: 18), child: _Kept(kept)),
-              const SizedBox(height: 14),
+              const SizedBox(height: Gap.l),
               Padding(
                 padding: const EdgeInsets.only(left: 18, right: 8),
                 child: Row(
@@ -99,7 +99,8 @@ class _HistoryState extends ConsumerState<History> {
   }
 }
 
-/// "92% of doses taken in the last 30 days".
+/// The last 30 days: how much was taken, as one large number and as a bar, and how many doses
+/// that were.
 class _Kept extends StatelessWidget {
   const _Kept(this.kept);
 
@@ -107,45 +108,87 @@ class _Kept extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final pal = context.pal;
-    if (kept.total == 0) {
-      return Text(
-        'Tick doses off as you take them, and this calendar shows how it goes.',
-        style: context.text.bodyMedium!.copyWith(color: pal.muted),
-      );
-    }
-    final open = kept.total - kept.taken - kept.skipped;
+    final pal = context.pal, small = context.text.bodySmall!;
+    if (kept.total == 0) return Text('No doses yet', style: small);
+    final counts = [
+      (kept.taken, 'Taken', pal.primary),
+      (kept.skipped, 'Skipped', pal.past),
+      (kept.total - kept.taken - kept.skipped, 'Missed', pal.warn),
+    ];
     return MergeSemantics(
       child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Wrap(
-            crossAxisAlignment: WrapCrossAlignment.end,
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.baseline,
+            textBaseline: TextBaseline.alphabetic,
             spacing: 10,
             children: [
               RollingNumber(
                 value: kept.taken * 100 ~/ kept.total,
                 suffix: '%',
-                style: numberStyle(44, weight: FontWeight.w700, color: pal.ink),
+                style: numberStyle(44, color: pal.ink),
               ),
-              Padding(
-                padding: const EdgeInsets.only(bottom: 7),
-                child: Text('of doses taken', style: context.text.titleMedium),
-              ),
+              Flexible(child: Text('Last 30 days', style: small)),
             ],
           ),
-          Text(
-            [
-              'In the last 30 days: ${kept.taken} taken',
-              if (kept.skipped > 0) '${kept.skipped} skipped',
-              if (open > 0) '$open without an answer',
-            ].join(', '),
-            style: context.text.bodySmall,
+          const SizedBox(height: Gap.m),
+          _Shares(counts),
+          const SizedBox(height: Gap.m),
+          Row(
+            spacing: Gap.m,
+            children: [
+              for (final (doses, words, color) in counts)
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      for (final line in [
+                        Row(
+                          mainAxisSize: MainAxisSize.min,
+                          spacing: 7,
+                          children: [
+                            SeriesSwatch(mark: SeriesMark.bar, color: color),
+                            Text('$doses', style: numberStyle(18, color: pal.ink)),
+                          ],
+                        ),
+                        Text(words, style: small),
+                      ])
+                        FittedBox(fit: BoxFit.scaleDown, child: line),
+                    ],
+                  ),
+                ),
+            ],
           ),
         ],
       ),
     );
   }
+}
+
+/// One capsule in as many colours as there are things that became of a dose.
+class _Shares extends StatelessWidget {
+  const _Shares(this.counts);
+
+  final List<(int, String, Color)> counts;
+
+  @override
+  Widget build(BuildContext context) => ExcludeSemantics(
+    child: ClipRRect(
+      borderRadius: BorderRadius.circular(6),
+      child: Row(
+        spacing: 3,
+        children: [
+          for (final (doses, _, color) in counts)
+            if (doses > 0)
+              Expanded(
+                flex: doses,
+                child: ColoredBox(color: color, child: const SizedBox(height: 12)),
+              ),
+        ],
+      ),
+    ),
+  );
 }
 
 class _Turn extends StatelessWidget {
@@ -188,7 +231,7 @@ class _Day extends ConsumerWidget {
         if (doses.isEmpty)
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: 18),
-            child: Text('Nothing was due.', style: context.text.bodySmall),
+            child: Text('No doses', style: context.text.bodySmall),
           ),
         for (final d in doses)
           DoseRow(
@@ -197,7 +240,6 @@ class _Day extends ConsumerWidget {
             person: me == null ? null : personOf(me, d.reminder.patientId),
             showPerson: shared,
             locked: day.isAfter(today) || d.isOpen && now.difference(d.dueAt) >= markDosesFor,
-            settled: true,
             onAnswer: (answer, _) =>
                 attempt(context, () => ref.read(answersProvider.notifier).give(d, answer)).ignore(),
           ),

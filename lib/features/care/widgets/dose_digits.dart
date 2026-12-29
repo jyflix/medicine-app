@@ -8,7 +8,7 @@ import '../../../core/kit.dart';
 /// How much a doctor wants taken in the morning, at noon and at night, the way it stands on the
 /// paper: "1-0-1".
 ///
-/// Beside it the same is said in words, so no screen reader hears this.
+/// Below it the same is said in words, so no screen reader hears this.
 class DoseDigits extends StatelessWidget {
   const DoseDigits(this.amounts, {super.key, required this.places, this.gone = const {}});
 
@@ -21,9 +21,6 @@ class DoseDigits extends StatelessWidget {
   /// The digits that have just turned into capsules and flown away. They come back by and by.
   final Set<int> gone;
 
-  /// About as wide as this is without large letters.
-  static const wide = 74.0;
-
   static String _digit(double amount) => switch (amount) {
     0 => '0',
     0.5 => '½',
@@ -33,34 +30,38 @@ class DoseDigits extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final pal = context.pal;
-    final style = numberStyle(22, weight: FontWeight.w600);
+    final style = numberStyle(20, weight: FontWeight.w600);
     final dash = Text(
       '-',
       style: style.copyWith(color: pal.muted, fontWeight: FontWeight.w400),
     );
     return ExcludeSemantics(
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          for (final (i, amount) in amounts.indexed) ...[
-            if (i > 0) dash,
-            AnimatedOpacity(
-              opacity: gone.contains(i) ? 0 : 1,
-              // Its place is taken by the capsule at once.
-              duration: gone.contains(i) || Motion.reduced(context)
-                  ? const Duration(milliseconds: 60)
-                  : Motion.slow,
-              child: Padding(
-                key: places[i],
-                padding: const EdgeInsets.symmetric(horizontal: 4),
-                child: Text(
-                  _digit(amount),
-                  style: style.copyWith(color: amount == 0 ? pal.muted : pal.ink),
+      // The words below grow in full. Where digits do too, they take the room of the name.
+      child: MediaQuery.withClampedTextScaling(
+        maxScaleFactor: 1.15,
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            for (final (i, amount) in amounts.indexed) ...[
+              if (i > 0) dash,
+              AnimatedOpacity(
+                opacity: gone.contains(i) ? 0 : 1,
+                // Its place is taken by the capsule at once.
+                duration: gone.contains(i) || Motion.reduced(context)
+                    ? const Duration(milliseconds: 60)
+                    : Motion.slow,
+                child: Padding(
+                  key: places[i],
+                  padding: const EdgeInsets.symmetric(horizontal: 4),
+                  child: Text(
+                    _digit(amount),
+                    style: style.copyWith(color: amount == 0 ? pal.muted : pal.ink),
+                  ),
                 ),
               ),
-            ),
+            ],
           ],
-        ],
+        ),
       ),
     );
   }

@@ -68,7 +68,8 @@ void main() {
       prepare: reading(DoseLanguage.kannada),
     );
     const dose = '1 ಮಾತ್ರೆ, ಊಟದ ಜೊತೆ';
-    expect(find.text('1 tablet, with food'), findsNWidgets(2), reason: 'The English stays.');
+    final english = find.textContaining(RegExp(r'^1\stablet, with\sfood$'));
+    expect(english, findsNWidgets(2), reason: 'The English stays.');
     expect(
       second('${takeNowIn(DoseLanguage.kannada, DosageForm.tablet)}: $dose'),
       findsOne,
@@ -78,8 +79,8 @@ void main() {
     await tester.tap(find.text('Take now').first);
     await app.settle(2500);
     expect(second(dose), findsNothing, reason: 'It is taken.');
-    // The next one is later, so nobody is told to take it now.
-    expect(second('1 ಮಾತ್ರೆ, ಊಟದ ನಂತರ'), findsNWidgets(2));
+    // The next one is later, so nobody is told to take it now, and only the list says how much.
+    expect(second('1 ಮಾತ್ರೆ, ಊಟದ ನಂತರ'), findsOne);
     expect(find.textContaining(takeNowIn(DoseLanguage.kannada, DosageForm.tablet)), findsNothing);
   });
 

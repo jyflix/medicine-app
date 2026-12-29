@@ -1,7 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:pharmacy_core/pharmacy_core.dart';
 
-import '../../../core/format.dart';
 import '../../../core/kit.dart';
 import '../../common/open_hours.dart';
 
@@ -23,28 +22,21 @@ extension RxLook on Prescription {
     RxStatus.rejected => Icons.block_rounded,
   };
 
-  String label(DateTime now) => switch (usedOn) {
-    final order? => 'Used on $order',
-    null => isOver(now) ? 'Expired' : status.label,
-  };
-
-  /// "Valid until 8 Aug", "Sent yesterday".
-  String about(DateTime now) => switch (status) {
-    RxStatus.pending => 'Sent ${midSentence(agoLabel(createdAt, now))}',
-    RxStatus.approved => switch (validUntil) {
-      _ when usedOn != null => 'It was good for one order',
-      null => 'Ready to order from',
-      final until when isOver(now) => 'Was valid until ${dateLabel(until, now)}',
-      final until => 'Valid until ${dateLabel(until, now)}',
-    },
-    RxStatus.rejected => 'Open it to see why',
-  };
+  String label(DateTime now) => usedOn != null
+      ? 'Used'
+      : isOver(now)
+      ? 'Expired'
+      : status.label;
 }
 
-/// When somebody looks at a prescription that was sent just now.
-String checkedWhen(ShopSettings shop, DateTime now) => shop.openOn(now)
-    ? 'This takes a few minutes. We tell you when it is done.'
-    : lookedAtWhen(shop, now);
+/// How long the review of a prescription takes that was uploaded just now, or when it starts:
+/// "Takes a few minutes", "Starts tomorrow at 8 am".
+String reviewWhen(ShopSettings shop, DateTime now) => shop.openOn(now)
+    ? 'Takes a few minutes'
+    : switch (opensWhen(shop, now)) {
+        null => 'Starts when we are open again',
+        final moment => 'Starts $moment',
+      };
 
 /// The state of a prescription as a small label.
 class RxTag extends StatelessWidget {
