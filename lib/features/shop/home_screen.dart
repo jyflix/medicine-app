@@ -177,6 +177,9 @@ class _PrescriptionCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     void open() => context.push<void>(Paths.newPrescription).ignore();
+    // Very large letters need the whole card.
+    final pictured = context.roomy;
+    final title = Text('Upload prescription', style: context.text.titleLarge);
     return _Inset(
       top: _Inset.section,
       child: Panel(
@@ -186,26 +189,27 @@ class _PrescriptionCard extends StatelessWidget {
         padding: const EdgeInsets.fromLTRB(20, 16, 12, 16),
         child: Stack(
           children: [
-            const Positioned.fill(
-              child: Align(
-                alignment: Alignment.centerRight,
-                child: Spot(SpotKind.prescription, size: _art),
+            if (pictured)
+              const Positioned.fill(
+                child: Align(
+                  alignment: Alignment.centerRight,
+                  child: Spot(SpotKind.prescription, size: _art),
+                ),
               ),
-            ),
             Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Padding(
-                  // The corner of the picture is empty, so a large title may reach into it.
-                  padding: const EdgeInsets.only(right: _art * 0.84),
-                  child: FittedBox(
-                    fit: BoxFit.scaleDown,
-                    child: Text('Upload prescription', style: context.text.titleLarge),
-                  ),
-                ),
+                if (pictured)
+                  Padding(
+                    // The corner of the picture is empty, so a large title may reach into it.
+                    padding: const EdgeInsets.only(right: _art * 0.84),
+                    child: FittedBox(fit: BoxFit.scaleDown, child: title),
+                  )
+                else
+                  title,
                 const SizedBox(height: 2),
                 Padding(
-                  padding: const EdgeInsets.only(right: _art),
+                  padding: EdgeInsets.only(right: pictured ? _art : 0),
                   child: Text('We fill your basket', style: context.text.bodySmall),
                 ),
                 const SizedBox(height: Gap.m),
