@@ -104,7 +104,12 @@ void main() {
 
 /// Reads a property list: a dictionary becomes a map, and an array a list.
 Map<String, Object> _propertyList(String path) {
-  final xml = File(path).readAsStringSync().replaceAll(RegExp('<!--.*?-->', dotAll: true), '');
+  final comments = RegExp('<!--(.*?)-->', dotAll: true);
+  final xml = File(path).readAsStringSync().replaceAllMapped(comments, (comment) {
+    // XML allows no "--" in here. Xcode looks past it, but the App Store refuses the file.
+    if (comment[1]!.contains('--')) fail('$path has "--" in a comment');
+    return '';
+  });
   final tags = RegExp('<([^>]+)>([^<]*)').allMatches(xml, xml.indexOf('<dict>')).iterator;
 
   /// The next value, or null when [end] comes instead.
