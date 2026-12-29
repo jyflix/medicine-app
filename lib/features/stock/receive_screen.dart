@@ -14,11 +14,12 @@ import '../common/pickers.dart';
 import '../common/removals.dart';
 import '../common/tick_mark.dart';
 import '../staff/shelves.dart';
+import 'till.dart' show sharedNamesProvider;
 import 'widgets/batch_sheets.dart' show UpperCase;
 import 'widgets/box_scene.dart';
 import 'widgets/chip_button.dart';
 import 'widgets/cost_field.dart';
-import 'widgets/product_name.dart';
+import 'widgets/product_name.dart' show shortMaker;
 
 /// Opens the page on which a box from the wholesaler is unpacked.
 void openBox(BuildContext context, String purchaseId) => Navigator.of(
@@ -446,15 +447,25 @@ class _ReceiveScreenState extends ConsumerState<ReceiveScreen> {
           ),
           Unfold(child: product == null || !batch.isNamed ? null : _extras(item, batch)),
           const SizedBox(height: Gap.l),
-          CapsuleButton(
-            label: item.isEmpty
-                ? 'Not received'
-                : _after(item) == null
-                ? 'Done'
-                : 'Next',
-            tone: ButtonTone.soft,
-            celebrate: false,
-            onPressed: _next,
+          Swap(
+            // Small while there is nothing to go on with, so that nobody takes it for the way on.
+            child: item.isEmpty
+                ? CapsuleButton(
+                    key: const ValueKey('none'),
+                    label: 'Not received',
+                    icon: Icons.close_rounded,
+                    tone: ButtonTone.soft,
+                    small: true,
+                    expand: false,
+                    onPressed: _next,
+                  )
+                : CapsuleButton(
+                    key: const ValueKey('next'),
+                    label: _after(item) == null ? 'Done' : 'Next',
+                    tone: ButtonTone.soft,
+                    celebrate: false,
+                    onPressed: _next,
+                  ),
           ),
         ],
       ),
@@ -494,6 +505,10 @@ class _ReceiveScreenState extends ConsumerState<ReceiveScreen> {
     ),
   );
 
+  /// Two makers of the same thing can only be told apart by the maker.
+  bool _hasTwin(_Item item) =>
+      ref.watch(sharedNamesProvider.select((names) => names.contains(item.name)));
+
   /// Which product the fields are about.
   Widget _face(_Item item, Product? product) => Row(
     key: ValueKey(item.id),
@@ -507,17 +522,21 @@ class _ReceiveScreenState extends ConsumerState<ReceiveScreen> {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             // "Next" leads to the same field again, so somebody who only hears it has to be told.
-            Semantics(
-              liveRegion: true,
-              child: product == null
-                  ? Text(item.name, style: context.text.titleLarge)
-                  : ProductName(product, style: context.text.titleLarge),
-            ),
-            if (context.roomy)
-              Text(
-                [?product?.pack, if (item.ordered > 0) item.howMany].join(', '),
-                style: context.text.bodySmall,
+            Semantics(liveRegion: true, child: Text(item.name, style: context.text.titleLarge)),
+            if (context.roomy) ...[
+              if (product != null) Text(product.pack, style: context.text.bodySmall),
+              const SizedBox(height: 6),
+              Wrap(
+                spacing: Gap.s,
+                runSpacing: Gap.xs,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                children: [
+                  Tag(item.ordered > 0 ? item.howMany : 'Not ordered'),
+                  if (product != null && _hasTwin(item))
+                    Text(shortMaker(product.maker), style: context.text.bodySmall),
+                ],
               ),
+            ],
           ],
         ),
       ),
@@ -530,7 +549,7 @@ class _ReceiveScreenState extends ConsumerState<ReceiveScreen> {
     return PanelRow(
       key: ValueKey(item.id),
       leading: product == null || !context.roomy ? null : MedicineArt.product(product, size: 44),
-      title: product == null ? item.name : nameAmong(_shelf.values, product),
+      title: item.name,
       subtitle: isDone
           ? [
               for (final batch in item.batches)
@@ -541,9 +560,10 @@ class _ReceiveScreenState extends ConsumerState<ReceiveScreen> {
           ? 'Incomplete'
           : item.isSeen
           ? 'Not received'
-          : item.ordered > 0
-          ? item.howMany
-          : 'Not ordered',
+          : [
+              if (product != null && _hasTwin(item)) shortMaker(product.maker),
+              item.ordered > 0 ? item.howMany : 'Not ordered',
+            ].join(', '),
       trailing: TickMark(isDone),
       onTap: () => _show(item, item.batches.first),
     );

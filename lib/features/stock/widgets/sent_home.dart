@@ -8,9 +8,9 @@ import 'package:pharmacy_core/pharmacy_core.dart';
 import '../../../core/format.dart';
 import '../../../core/kit.dart';
 import '../../../core/state/reads.dart';
+import '../../common/layout.dart' show rowWords, tied;
 import '../../common/order_parts.dart';
 import '../../staff/door_code.dart';
-import '../../staff/order_steps.dart' show firstNameOf;
 
 /// The order is taken. The one thing left to do on the phone is to say the code for the door,
 /// so it pops open by itself and stays large.
@@ -50,8 +50,8 @@ class _SentHomeScreenState extends ConsumerState<SentHomeScreen> {
     final shop = ref.watch(shopProvider), now = ref.watch(clockProvider)();
     final code = widget.order.deliveryCode, who = order.customer;
     return AppPage(
-      title: 'Tell them this code',
-      subtitle: '${order.number} for ${who.name}',
+      title: 'Order placed',
+      subtitle: order.number,
       bottom: CapsuleButton(
         label: 'Done',
         celebrate: false,
@@ -60,31 +60,39 @@ class _SentHomeScreenState extends ConsumerState<SentHomeScreen> {
       children: [
         if (code != null)
           Arrive(
-            child: CodeBlister(code: code, caption: 'For the rider at the door', startOpen: _open),
+            child: CodeBlister(
+              code: code,
+              title: 'Delivery code',
+              caption: 'For the rider at the door',
+              startOpen: _open,
+            ),
           ),
         Arrive(
           index: 1,
-          child: PanelGroup(
-            children: [
-              ContactRow(contact: who, what: phoneLabel(who.phone)),
-              PanelRow(
-                icon: Icons.sms_outlined,
-                title: 'Send ${firstNameOf(who.name)} the code',
-                subtitle: 'With what it comes to, on WhatsApp',
-                onTap: () => sendDoorCode(context, order, shop),
-              ),
-            ],
+          child: CapsuleButton(
+            label: 'Share code',
+            icon: Icons.ios_share_rounded,
+            tone: ButtonTone.soft,
+            celebrate: false,
+            onPressed: () => sendDoorCode(context, order, shop),
           ),
         ),
         Arrive(
           index: 2,
           child: PanelGroup(
             children: [
+              ContactRow(contact: who, what: phoneLabel(who.phone)),
               PanelRow(
                 icon: Icons.schedule_rounded,
-                title: slotLabel(order.slot, now),
+                // "8 am to 10 am" stays in one piece.
+                title: tied(
+                  context,
+                  slotLabel(order.slot, now),
+                  context.text.titleMedium!,
+                  rowWords(context),
+                ),
                 subtitle: switch (order.eta) {
-                  final eta? when !order.isScheduled => 'There by about ${clockLabel(eta)}',
+                  final eta? when !order.isScheduled => 'Arriving by ${clockLabel(eta)}',
                   _ => null,
                 },
               ),
@@ -95,16 +103,12 @@ class _SentHomeScreenState extends ConsumerState<SentHomeScreen> {
                   final method => '${order.bill.payable} by ${method.phrase}',
                 },
                 subtitle: order.payWith == null
-                    ? 'They pay at the door'
-                    : 'They pay with ${order.payWith}. The rider brings '
-                          '${order.changeToBring} change.',
+                    ? null
+                    : '${order.changeToBring} change for ${order.payWith}',
               ),
               PanelRow(
                 icon: Icons.receipt_long_rounded,
-                title: 'See the order',
-                subtitle: order.status == OrderStatus.packed
-                    ? 'Packed, riders have heard of it'
-                    : 'It is with the orders to pack',
+                title: 'View order',
                 onTap: () => context.push<void>(Paths.shopOrder(order.id)).ignore(),
               ),
             ],

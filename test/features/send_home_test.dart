@@ -83,7 +83,7 @@ extension on TestApp {
   }
 
   Future<void> send() async {
-    await tester.tap(_button('Send it'));
+    await tester.tap(_button('Place order'));
     await settle(1800);
   }
 }
@@ -92,7 +92,7 @@ void main() {
   Future<TestApp> till(WidgetTester tester) =>
       startApp(tester, role: Role.shopkeeper, path: Paths.shopCounter);
 
-  group('send it home', () {
+  group('home delivery', () {
     testWidgets('a regular is found by a few letters, and their usual door is chosen', (
       tester,
     ) async {
@@ -114,7 +114,7 @@ void main() {
       expect(order.address!.id, home.id);
       expect(order.status, OrderStatus.accepted);
       expect(order.payMethod, PayMethod.cash);
-      expect(find.text('Tell them this code'), findsWidgets);
+      expect(find.text('Order placed'), findsWidgets);
       for (final digit in order.deliveryCode!.split('')) {
         expect(find.text(digit), findsWidgets);
       }
@@ -138,9 +138,9 @@ void main() {
       }
 
       await pick();
-      expect(find.text('Is it really Aditya?'), findsOne);
-      expect(find.textContaining('whether they are calling from this number'), findsOne);
-      await tester.tap(_button('Go on without the account'));
+      expect(find.text('Confirm Aditya'), findsOne);
+      expect(find.textContaining('not confirmed yet'), findsOne);
+      await tester.tap(_button('Continue without account'));
       await app.settle();
       // The door that somebody has saved with this number may not be theirs.
       final home = app.all.all(Col.addresses).firstWhere((a) => a.userId == newcomer);
@@ -150,7 +150,7 @@ void main() {
       expect(find.textContaining(home.line1, findRichText: true), findsNothing);
 
       await pick();
-      await tester.tap(_button('Yes, it is them'));
+      await tester.tap(_button('Confirm'));
       await app.settle();
       expect(app.all.get(Col.users, newcomer).isConfirmed, isTrue);
       expect(app.bill.customerId, newcomer);
@@ -165,15 +165,15 @@ void main() {
       final before = app.byPhone.length;
       await app.open({_tea: 3});
       await app.send();
-      expect(find.text('Ask for their name.'), findsOne);
+      expect(find.text('Enter a name'), findsOne);
       await app.type('Name', 'Sunita Kulkarni');
-      await app.type('Phone number', '55501 11223');
+      await app.type('Mobile number', '55501 11223');
       await app.send();
-      expect(find.text('Ask for the house and the street.'), findsOne);
+      expect(find.text('Enter the house and street'), findsOne);
       await app.type('House and street', '14, 3rd Cross, HAL Stage');
       expect(tester.widget<EditableText>(_field('City')).controller.text, 'Bengaluru');
       await app.send();
-      expect(find.textContaining('Ask what is close to their door'), findsOne);
+      expect(find.text('The pin is still at the pharmacy'), findsOne);
       expect(app.byPhone, hasLength(before));
       await app.pin();
       expect(find.textContaining('from the pharmacy'), findsWidgets);
@@ -190,7 +190,7 @@ void main() {
         sent.add(uri);
         return true;
       };
-      await app.say('Send Sunita the code');
+      await app.say('Share code');
       expect(sent.single.host, 'wa.me');
       expect(
         sent.single.queryParameters['text'],
@@ -211,12 +211,12 @@ void main() {
         slot: slot,
       ).bill;
       final soon = bill(SlotKind.express), later = bill(SlotKind.scheduled);
-      expect(tester.widget<CapsuleButton>(_button('Send it')).trailing, '${soon.total}');
+      expect(tester.widget<CapsuleButton>(_button('Place order')).trailing, '${soon.total}');
       await app.say('Tomorrow');
-      expect(tester.widget<CapsuleButton>(_button('Send it')).trailing, '${later.total}');
+      expect(tester.widget<CapsuleButton>(_button('Place order')).trailing, '${later.total}');
       final note = notesFor(later.payable).last;
       await app.say('$note');
-      expect(find.text('The rider brings ${note - later.payable} change.'), findsOne);
+      expect(find.text('${note - later.payable} change for $note'), findsOne);
       await app.say('Already packed');
       await app.send();
       final order = app.byPhone.first;
@@ -236,13 +236,13 @@ void main() {
           );
       await app.open({rx.id: 1}, customerId: _ananya);
       final before = app.byPhone.length;
-      final why = find.text('Look at the prescription, then turn this on.');
+      final why = find.text('Check the prescription first');
       expect(why, findsNothing);
       await app.send();
       expect(app.byPhone, hasLength(before));
       expect(why.hitTestable(), findsOne);
       expect(tester.getSemantics(why).flagsCollection.isLiveRegion, isTrue);
-      await app.say('I have seen the prescription');
+      await app.say('Prescription checked');
       expect(why, findsNothing);
       await app.type('Doctor', 'Dr. Meera Iyer');
       await app.send();
@@ -255,13 +255,13 @@ void main() {
     testWidgets('a prescription is not taken over for somebody else', (tester) async {
       final app = await till(tester);
       await app.open({_rx: 1}, customerId: _ananya);
-      await app.say('I have seen the prescription');
+      await app.say('Prescription checked');
       await app.type('Doctor', 'Dr. Meera Iyer');
       expect((app.bill.rxSeen, app.bill.doctor), (true, 'Dr. Meera Iyer'));
-      await app.press(find.bySemanticsLabel('Not for Ananya'));
+      await app.press(find.bySemanticsLabel('Remove Ananya'));
       expect((app.bill.rxSeen, app.bill.doctor), (false, ''));
       await app.type('Name', 'Joseph');
-      await app.say('I have seen the prescription');
+      await app.say('Prescription checked');
       expect(tester.widget<EditableText>(_field('Doctor')).controller.text, isEmpty);
       expect((app.bill.rxSeen, app.bill.customer), (true, 'Joseph'));
       // A letter more is not somebody else.
@@ -275,12 +275,12 @@ void main() {
           .all(Col.products)
           .firstWhere((p) => p.active && p.schedule.counterOnly && p.stock > 0);
       await app.open({_tea: 1, own.id: 1}, customerId: _ananya);
-      expect(find.text('${own.name} stays in the shop'), findsOne);
-      expect(_button('Send it'), findsNothing);
-      await tester.tap(_button('Take ${own.name} off'));
+      expect(find.text('${own.name} cannot be delivered'), findsOne);
+      expect(_button('Place order'), findsNothing);
+      await tester.tap(_button('Remove ${own.name}'));
       await app.settle();
       expect(app.bill.items.keys, [_tea]);
-      expect(_button('Send it'), findsOne);
+      expect(_button('Place order'), findsOne);
     });
 
     /// Goes back to the till, where the bill is.
@@ -306,10 +306,10 @@ void main() {
       final before = app.byPhone.length;
       server.faults.addAll(const [AppFault.offline(), AppFault.offline()]);
       await app.send();
-      expect(find.text('No answer yet'), findsOne);
+      expect(find.text('No reply yet'), findsOne);
       await leave(app);
       await comeBack(app);
-      expect(find.text('No answer yet'), findsOne);
+      expect(find.text('No reply yet'), findsOne);
       await app.send();
       // The next customer is quicker. Then it is their turn again.
       await leave(app);
@@ -326,7 +326,7 @@ void main() {
       final order = app.byPhone.first;
       expect((order.address!.label, order.payMethod), ('Amma', PayMethod.upi));
       expect(order.isScheduled, isTrue);
-      expect(find.text('Tell them this code'), findsWidgets);
+      expect(find.text('Order placed'), findsWidgets);
     });
 
     testWidgets('is another order once something about it has changed', (tester) async {
@@ -337,7 +337,7 @@ void main() {
       server.faults.add(const AppFault.offline());
       await app.send();
       await app.say('Already packed');
-      expect(find.text('No answer yet'), findsNothing);
+      expect(find.text('No reply yet'), findsNothing);
       await app.send();
       expect(server.asked.toSet(), hasLength(2));
       expect(app.byPhone.first.status, OrderStatus.packed);
@@ -353,7 +353,7 @@ void main() {
       await app.send();
       expect(server.asked, hasLength(1));
       expect(app.byPhone, hasLength(before + 1));
-      expect(find.text('Tell them this code'), findsWidgets);
+      expect(find.text('Order placed'), findsWidgets);
       expect(app.bill, const CounterBill());
     });
 
@@ -365,24 +365,23 @@ void main() {
       await app.go(Paths.shopCounter);
       await app.open({_tea: 2}, customerId: _ananya);
       final before = app.byPhone.length;
-      await tester.tap(_button('Send it'));
+      await tester.tap(_button('Place order'));
       await app.settle(500);
       await leave(app);
       expect(app.bill.items, {_tea: 2}, reason: 'the shop has not said yes yet');
       // Sent once more, still without an answer: it is on its way already.
       await comeBack(app);
-      await tester.tap(_button('Send it'));
+      await tester.tap(_button('Place order'));
       await app.settle(200);
       await leave(app);
       expect(server.asked, 1);
       await app.settle(1500);
       expect(app.byPhone, hasLength(before + 1));
       expect(app.bill, const CounterBill());
-      final order = app.byPhone.first;
-      expect(find.text('${order.number} for Ananya went through'), findsOne);
-      await tester.tap(find.text('See the code'));
+      expect(find.text('Order for Ananya placed'), findsOne);
+      await tester.tap(find.text('View code'));
       await app.settle();
-      expect(find.text('Tell them this code'), findsWidgets);
+      expect(find.text('Order placed'), findsWidgets);
     });
 
     testWidgets('whoever does not wait hears that it was refused, too', (tester) async {
@@ -391,12 +390,12 @@ void main() {
       await app.go(Paths.shopCounter);
       await app.open({_tea: 2}, customerId: _ananya);
       app.as(_ananya, 'deleteAddress', {'id': 'adr_home'});
-      await tester.tap(_button('Send it'));
+      await tester.tap(_button('Place order'));
       await app.settle(500);
       await leave(app);
       await app.settle(2500);
       expect(app.bill.items, {_tea: 2});
-      await tester.tap(find.text('Check it'));
+      await tester.tap(find.text('Review'));
       await app.settle();
       expect(find.byType(SendHomeScreen), findsOne);
     });

@@ -29,9 +29,9 @@ class PinPlace extends StatelessWidget {
 
   String get _fee => shop.deliveryFee.isPositive
       ? shop.freeDeliveryAbove.isPositive
-            ? 'Delivery is ${shop.deliveryFee}, and free above ${shop.freeDeliveryAbove}.'
-            : 'Delivery is ${shop.deliveryFee}.'
-      : 'Delivery is free.';
+            ? 'Delivery ${shop.deliveryFee}, free above ${shop.freeDeliveryAbove}'
+            : 'Delivery ${shop.deliveryFee}'
+      : 'Free delivery';
 
   @override
   Widget build(BuildContext context) {

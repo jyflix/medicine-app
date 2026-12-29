@@ -29,7 +29,7 @@ void main() {
     ('large', _small, 2.0, false),
     ('tablet', const Size(834, 1112), 1.0, false),
   ]) {
-    testWidgets('send it home $name', (tester) async {
+    testWidgets('home delivery $name', (tester) async {
       final app = await startApp(
         tester,
         role: Role.shopkeeper,
@@ -49,7 +49,7 @@ void main() {
       await app.settle(700);
       await shot(tester, 'home_who_$name');
       await tester.enterText(field('Name'), 'Sunita Kulkarni');
-      await tester.enterText(field('Phone number'), '55501 11223');
+      await tester.enterText(field('Mobile number'), '55501 11223');
       await tester.enterText(field('House and street'), '14, 3rd Cross, HAL Stage');
       await app.settle(500);
       await reach(app, find.byType(PlacePicker), at: 0.8);
@@ -61,8 +61,8 @@ void main() {
       await tester.tap(find.text('Aditya Bose'));
       await app.settle(900);
       await shot(tester, 'home_is_it_them_$name');
-      await reach(app, find.text('Go on without the account'));
-      await tester.tap(find.text('Go on without the account'));
+      await reach(app, find.text('Continue without account'));
+      await tester.tap(find.text('Continue without account'));
       await app.settle(900);
       await shot(tester, 'home_without_$name');
       await tester.enterText(field('Name'), 'ana');
@@ -75,23 +75,23 @@ void main() {
         ], columns: 6);
       }
       await app.settle(1400);
-      await reach(app, find.text('Who is it for?'), at: 0);
+      await reach(app, find.text('Customer'), at: 0);
       await shot(tester, 'home_door_$name');
-      await reach(app, find.text('When?'), at: 0);
+      await reach(app, find.text('Delivery time'), at: 0);
       await shot(tester, 'home_when_$name');
       await reach(app, find.text('₹500'));
       await tester.tap(find.text('₹500'));
       await app.settle(500);
       await shot(tester, 'home_pay_$name');
-      await tester.tap(find.widgetWithText(CapsuleButton, 'Send it'));
+      await tester.tap(find.widgetWithText(CapsuleButton, 'Place order'));
       await app.settle();
       await shot(tester, 'home_paper_$name');
-      await reach(app, find.text('I have seen the prescription'), at: 0.2);
-      await tester.tap(find.text('I have seen the prescription'));
+      await reach(app, find.text('Prescription checked'), at: 0.2);
+      await tester.tap(find.text('Prescription checked'));
       await app.settle();
       await reach(app, find.byType(CapsuleButton).last, at: 1);
       await shot(tester, 'home_all_$name');
-      await tester.tap(find.widgetWithText(CapsuleButton, 'Send it'));
+      await tester.tap(find.widgetWithText(CapsuleButton, 'Place order'));
       if (name == 'light') {
         await filmstrip(tester, 'home_film_sent', const [
           0, 120, 240, 360, 480, 600, 720, 840, 960, 1080, 1200, 1400, //
@@ -107,7 +107,7 @@ void main() {
       await app.settle();
       await shot(tester, 'home_lists_$name');
       await app.push(Paths.shopOrder(order.id));
-      await reach(app, find.text('Tell them this code'));
+      await reach(app, find.text('Delivery code'));
       await shot(tester, 'home_order_$name');
     });
   }

@@ -259,18 +259,18 @@ class _SendHomeScreenState extends ConsumerState<SendHomeScreen> {
       final name = seen.person?.name ?? order.address?.recipient ?? '';
       return _tellElsewhere(
         app,
-        'The order for ${firstNameOf(name)} needs another look',
+        'Order for ${firstNameOf(name)} not placed',
         icon: Icons.priority_high_rounded,
-        action: 'Check it',
+        action: 'Review',
         onAction: () => openSendHome(app.context),
       );
     }
     if (_isHere) return _sayTheCode(placed, seen);
     _tellElsewhere(
       app,
-      '${placed.number} for ${firstNameOf(placed.customer.name)} went through',
+      'Order for ${firstNameOf(placed.customer.name)} placed',
       icon: Icons.check_rounded,
-      action: 'See the code',
+      action: 'View code',
       onAction: () =>
           app.push<void>(MaterialPageRoute(builder: (_) => SentHomeScreen(placed))).ignore(),
     );
@@ -309,13 +309,13 @@ class _SendHomeScreenState extends ConsumerState<SendHomeScreen> {
   Future<void> _askNote() async {
     final words = await askText(
       context,
-      title: 'A note for the rider',
-      hint: 'Which bell to ring, for example',
-      confirm: 'Save the note',
+      title: 'Note for rider',
+      hint: 'Which bell to ring',
+      confirm: 'Save',
       initial: _note,
       required: false,
       maxLength: 300,
-      suggestions: const ['Call before you ring', 'Leave it with the guard'],
+      suggestions: const ['Call on arrival', 'Leave with the guard'],
     );
     if (words != null && mounted) _change(() => _note = words);
   }
@@ -334,13 +334,12 @@ class _SendHomeScreenState extends ConsumerState<SendHomeScreen> {
     final BillView view = _gone?.view ?? ref.watch(billViewProvider);
     if (view.isEmpty) {
       return AppPage(
-        title: 'Send it home',
+        title: 'Home delivery',
         children: [
           EmptyState(
             art: const Spot(SpotKind.basket),
-            title: 'Nothing on the bill',
-            body: 'Put what they want on the bill first, as for a sale over the counter.',
-            action: 'Back to the bill',
+            title: 'No items yet',
+            action: 'Back to bill',
             onAction: () => Navigator.pop(context),
           ),
         ],
@@ -374,10 +373,10 @@ class _SendHomeScreenState extends ConsumerState<SendHomeScreen> {
     final fix = sent != null
         ? null
         : stays.isNotEmpty
-        ? ('Take ${stays.first.name} off', () => _bill.setQty(stays.first, 0))
+        ? ('Remove ${stays.first.name}', () => _bill.setQty(stays.first, 0))
         : short.isNotEmpty
         ? (
-            'Go on with what is there',
+            'Update bill',
             () {
               for (final l in short) {
                 _bill.setQty(l.product, l.stock);
@@ -393,11 +392,11 @@ class _SendHomeScreenState extends ConsumerState<SendHomeScreen> {
       child: Form(
         key: _form,
         child: AppPage(
-          title: 'Send it home',
-          subtitle: '${packs(view.units)} from the bill',
+          title: 'Home delivery',
+          subtitle: packs(view.units),
           bottom: fix == null
               ? CapsuleButton(
-                  label: 'Send it',
+                  label: 'Place order',
                   trailing: '${bill.total}',
                   celebrate: false,
                   onPressed: () => _send(view, person, door, payWith),
@@ -413,18 +412,18 @@ class _SendHomeScreenState extends ConsumerState<SendHomeScreen> {
                     fix == null
                         ? null
                         : NoticePanel(
-                            icon: Icons.front_hand_rounded,
-                            title: stays.isNotEmpty
-                                ? '${joinWords([for (final p in stays) p.name])} stays in the shop'
-                                : 'Not enough on the shelf',
+                            icon: stays.isNotEmpty
+                                ? Icons.front_hand_rounded
+                                : Icons.inventory_2_outlined,
+                            title: stays.isNotEmpty ? 'Counter sale only' : 'Not enough stock',
                             text: stays.isNotEmpty
-                                ? 'It may only be handed over here, not at a door.'
+                                ? '${joinWords([for (final p in stays) p.name])} cannot be delivered'
                                 : [
                                     for (final l in short)
                                       l.stock == 0
-                                          ? '${l.product.name} just sold out.'
-                                          : 'Only ${l.stock} of ${l.product.name} left.',
-                                  ].join(' '),
+                                          ? '${l.product.name} is out of stock'
+                                          : 'Only ${l.stock} ${l.product.name} left',
+                                  ].join('\n'),
                           ),
                   ),
                   Part(
@@ -432,12 +431,11 @@ class _SendHomeScreenState extends ConsumerState<SendHomeScreen> {
                         ? null
                         : const NoticePanel(
                             icon: Icons.wifi_off_rounded,
-                            title: 'No answer yet',
-                            text:
-                                'It may have gone through. Send it again: it is never sent twice.',
+                            title: 'No reply yet',
+                            text: 'Tap again. It will not be ordered twice.',
                           ),
                   ),
-                  Arrive(index: turn++, child: _who(person, now)),
+                  Arrive(index: turn++, child: _who(person)),
                   const SizedBox(height: Gap.l),
                   Part(
                     cautions.isEmpty && familyAllergies(family).isEmpty
@@ -459,15 +457,12 @@ class _SendHomeScreenState extends ConsumerState<SendHomeScreen> {
                         SwitchRow(
                           icon: Icons.shopping_bag_outlined,
                           title: 'Already packed',
-                          subtitle: _packed
-                              ? 'Riders hear of it as soon as you send it'
-                              : 'It goes to the orders to pack',
                           value: _packed,
                           onChanged: (on) => _change(() => _packed = on),
                         ),
                         PanelRow(
                           icon: Icons.edit_note_rounded,
-                          title: _note.isEmpty ? 'Add a note for the rider' : 'For the rider',
+                          title: _note.isEmpty ? 'Add note' : 'Note for rider',
                           subtitle: _note.isEmpty ? null : _note,
                           onTap: _askNote,
                         ),
@@ -488,7 +483,7 @@ class _SendHomeScreenState extends ConsumerState<SendHomeScreen> {
     );
   }
 
-  Widget _who(AppUser? person, DateTime now) {
+  Widget _who(AppUser? person) {
     final lastHere = ref.watch(lastHereProvider);
     final found = person != null
         ? const <AppUser>[]
@@ -496,7 +491,7 @@ class _SendHomeScreenState extends ConsumerState<SendHomeScreen> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        const SectionTitle('Who is it for?'),
+        const SectionTitle('Customer'),
         const SizedBox(height: Gap.m),
         Unfold(
           child: person != null
@@ -514,7 +509,7 @@ class _SendHomeScreenState extends ConsumerState<SendHomeScreen> {
                     subtitle: phoneLabel(person.phone),
                     trailing: RoundButton(
                       icon: Icons.close_rounded,
-                      label: 'Not for ${firstNameOf(person.name)}',
+                      label: 'Remove ${firstNameOf(person.name)}',
                       onTap: _somebodyElse,
                     ),
                   ),
@@ -531,13 +526,12 @@ class _SendHomeScreenState extends ConsumerState<SendHomeScreen> {
                       capitalization: TextCapitalization.words,
                       textInputAction: TextInputAction.next,
                       maxLength: 60,
-                      validator: (name) => name!.trim().isEmpty ? 'Ask for their name.' : null,
+                      validator: (name) => name!.trim().isEmpty ? 'Enter a name' : null,
                       onChanged: _type,
                     ),
                     const SizedBox(height: Gap.m),
                     PhoneField(
                       controller: _phone,
-                      label: 'Phone number',
                       textInputAction: TextInputAction.next,
                       onChanged: _type,
                     ),
@@ -553,11 +547,7 @@ class _SendHomeScreenState extends ConsumerState<SendHomeScreen> {
                           ),
                         ),
                         title: person.name,
-                        subtitle: [
-                          phoneLabel(person.phone),
-                          if (lastHere[person.id] case final at?)
-                            'last here ${midSentence(dayLabel(at, now))}',
-                        ].join(', '),
+                        subtitle: phoneLabel(person.phone),
                         onTap: () => _choose(person),
                       ),
                     ),
@@ -579,7 +569,7 @@ class _SendHomeScreenState extends ConsumerState<SendHomeScreen> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        const SectionTitle('Where does it go?'),
+        const SectionTitle('Address'),
         const SizedBox(height: Gap.m),
         Part(
           looking
@@ -587,8 +577,8 @@ class _SendHomeScreenState extends ConsumerState<SendHomeScreen> {
               : doors != null && doors.hasError && saved.isEmpty
               ? NoticePanel(
                   icon: Icons.wifi_off_rounded,
-                  title: 'Their saved places did not load',
-                  text: 'Try again, or write down where it goes.',
+                  title: 'Addresses did not load',
+                  text: 'Try again or enter a new one',
                   action: 'Try again',
                   onAction: () => ref.invalidate(doorsOfProvider(person!.id)),
                 )
@@ -601,12 +591,12 @@ class _SendHomeScreenState extends ConsumerState<SendHomeScreen> {
                         a.icon,
                         a.title,
                         on: a.id == door?.id,
-                        subtitle: '${a.oneLine}\n${_farWords(a, shop)}',
+                        subtitle: _placeWords(a, shop),
                         onTap: () => _door = a.id,
                       ),
                     _choice(
                       Icons.add_location_alt_outlined,
-                      'Somewhere else',
+                      'New address',
                       on: door == null,
                       onTap: () => _door = '',
                     ),
@@ -639,10 +629,10 @@ class _SendHomeScreenState extends ConsumerState<SendHomeScreen> {
     ),
   );
 
-  static String _farWords(Address a, ShopSettings shop) {
-    final far = distanceLabel(shop.at.kmTo(a.at));
-    return shop.delivers(a.at) ? '$far away' : '$far away, further than riders go';
-  }
+  /// The first line tells their places apart. Riders see all of it.
+  String _placeWords(Address a, ShopSettings shop) => shop.delivers(a.at)
+      ? tied(context, a.line1, context.text.bodySmall!, rowWords(context))
+      : 'Outside our delivery area';
 
   /// A place that nobody has saved: what the rider needs to find it, and the pin on the map.
   Widget _place(ShopSettings shop) => Column(
@@ -657,13 +647,13 @@ class _SendHomeScreenState extends ConsumerState<SendHomeScreen> {
         capitalization: TextCapitalization.words,
         textInputAction: TextInputAction.next,
         maxLength: 120,
-        validator: (line) => line!.trim().isEmpty ? 'Ask for the house and the street.' : null,
+        validator: (line) => line!.trim().isEmpty ? 'Enter the house and street' : null,
         onChanged: (_) => _sender.forget(),
       ),
       const SizedBox(height: Gap.m),
       AppField(
         controller: _landmark,
-        label: 'Landmark, if there is one',
+        label: 'Landmark (optional)',
         hint: 'Opposite the playground',
         icon: Icons.park_rounded,
         capitalization: TextCapitalization.sentences,
@@ -679,7 +669,7 @@ class _SendHomeScreenState extends ConsumerState<SendHomeScreen> {
         capitalization: TextCapitalization.words,
         textInputAction: TextInputAction.done,
         maxLength: 60,
-        validator: (city) => city!.trim().isEmpty ? 'Add the city.' : null,
+        validator: (city) => city!.trim().isEmpty ? 'Enter the city' : null,
         onChanged: (_) => _sender.forget(),
       ),
       const SizedBox(height: Gap.l),
@@ -715,7 +705,7 @@ class _SendHomeScreenState extends ConsumerState<SendHomeScreen> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        const SectionTitle('When?'),
+        const SectionTitle('Delivery time'),
         const SizedBox(height: Gap.m),
         Panel(
           padding: const EdgeInsets.only(top: Gap.l),
@@ -736,8 +726,8 @@ class _SendHomeScreenState extends ConsumerState<SendHomeScreen> {
                         key: ValueKey(to),
                         padding: const EdgeInsets.fromLTRB(18, 0, 18, 16),
                         child: Text(
-                          'About $minutes minutes, around '
-                          '${clockLabel(now.add(Duration(minutes: minutes)))}',
+                          'Arriving by ${clockLabel(now.add(Duration(minutes: minutes)))}, '
+                          '${distanceLabel(shop.at.kmTo(to))}',
                           style: context.text.bodyMedium!.copyWith(color: context.pal.muted),
                         ),
                       ),
@@ -752,7 +742,7 @@ class _SendHomeScreenState extends ConsumerState<SendHomeScreen> {
   Widget _pay(List<Money> notes, Money? payWith, Bill bill) => Column(
     crossAxisAlignment: CrossAxisAlignment.stretch,
     children: [
-      const SectionTitle('How do they pay?'),
+      const SectionTitle('Payment'),
       const SizedBox(height: Gap.m),
       Panel(
         child: Column(
@@ -762,7 +752,7 @@ class _SendHomeScreenState extends ConsumerState<SendHomeScreen> {
               wraps: true,
               options: [
                 for (final m in const [PayMethod.cash, PayMethod.upi, PayMethod.card])
-                  Choice(m, m.label, icon: m.icon),
+                  Choice(m, m.label),
               ],
               value: _method,
               onChanged: (m) => _change(() => _method = m),
@@ -777,11 +767,11 @@ class _SendHomeScreenState extends ConsumerState<SendHomeScreen> {
                         crossAxisAlignment: CrossAxisAlignment.start,
                         spacing: Gap.s,
                         children: [
-                          Text('What will they pay with?', style: context.text.titleSmall),
+                          Text('Paying with', style: context.text.titleSmall),
                           ChoiceChips<Money?>(
                             wraps: true,
                             options: [
-                              const Choice(null, 'The exact amount'),
+                              const Choice(null, 'Exact amount'),
                               for (final note in notes) Choice(note, '$note'),
                             ],
                             value: payWith,
@@ -791,7 +781,7 @@ class _SendHomeScreenState extends ConsumerState<SendHomeScreen> {
                             child: payWith == null
                                 ? null
                                 : Text(
-                                    'The rider brings ${payWith - bill.payable} change.',
+                                    '${payWith - bill.payable} change for $payWith',
                                     key: ValueKey(payWith),
                                     style: context.text.bodySmall,
                                   ),
@@ -832,8 +822,8 @@ class _SendHomeScreenState extends ConsumerState<SendHomeScreen> {
           children: [
             SwitchRow(
               icon: Icons.description_outlined,
-              title: 'I have seen the prescription',
-              subtitle: '${joinWords(names)} may only be sold with one',
+              title: 'Prescription checked',
+              subtitle: joinWords(names),
               value: seen,
               onChanged: (on) => note(seen: on),
             ),
@@ -843,7 +833,7 @@ class _SendHomeScreenState extends ConsumerState<SendHomeScreen> {
                   : const Padding(
                       key: ValueKey('missing'),
                       padding: EdgeInsets.fromLTRB(18, 0, 18, 16),
-                      child: FaultNote('Look at the prescription, then turn this on.'),
+                      child: FaultNote('Check the prescription first'),
                     ),
             ),
             Unfold(
@@ -860,7 +850,7 @@ class _SendHomeScreenState extends ConsumerState<SendHomeScreen> {
                             controller: _doctor,
                             label: 'Doctor',
                             icon: Icons.medical_information_outlined,
-                            helper: 'It goes into the prescription register.',
+                            helper: 'For the prescription register',
                             capitalization: TextCapitalization.words,
                             textInputAction: TextInputAction.done,
                             maxLength: 60,

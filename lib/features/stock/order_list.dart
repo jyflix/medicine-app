@@ -121,11 +121,7 @@ class OrderListScreen extends ConsumerWidget {
     return AppPage(
       title: 'Order list',
       actions: [
-        RoundButton(
-          icon: Icons.add_rounded,
-          label: 'Add product',
-          onTap: () => _add(context, ref),
-        ),
+        RoundButton(icon: Icons.add_rounded, label: 'Add product', onTap: () => _add(context, ref)),
       ],
       bottom: lines.isEmpty
           ? null
@@ -193,9 +189,13 @@ class _Sums extends StatelessWidget {
       spacing: Gap.m,
       children: [
         Expanded(
-          child: Text(
-            '${count(lines.length, 'product')}, ${packs(lines.fold(0, (sum, l) => sum + l.qty))}',
-            style: context.text.titleMedium,
+          child: FittedBox(
+            fit: BoxFit.scaleDown,
+            alignment: Alignment.centerLeft,
+            child: Text(
+              '${count(lines.length, 'product')}, ${packs(lines.fold(0, (sum, l) => sum + l.qty))}',
+              style: context.text.titleMedium,
+            ),
           ),
         ),
         Swap(
@@ -251,12 +251,12 @@ class _Line extends ConsumerWidget {
             depth: 0.985,
             shape: const RoundedRectangleBorder(borderRadius: Corner.medium),
             child: Padding(
-              padding: const EdgeInsets.fromLTRB(14, 14, 12, 8),
+              padding: const EdgeInsets.fromLTRB(14, 16, 12, 10),
               child: Row(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   if (context.roomy) ...[
-                    MedicineArt.product(p, size: 48),
+                    MedicineArt.product(p, size: 56),
                     const SizedBox(width: 14),
                   ],
                   Expanded(
@@ -264,13 +264,19 @@ class _Line extends ConsumerWidget {
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         ProductName(p),
+                        const SizedBox(height: Gap.s),
                         Row(
                           children: [
                             Expanded(
-                              child: Text(
-                                left == 0 ? 'Out of stock' : '$left in stock',
-                                style: context.text.bodySmall!.copyWith(
-                                  color: p.isLowOn(now) ? context.pal.bad : null,
+                              child: Align(
+                                alignment: Alignment.centerLeft,
+                                child: Tag(
+                                  left == 0 ? 'Out of stock' : '$left left',
+                                  tone: left == 0
+                                      ? Tone.bad
+                                      : p.isLowOn(now)
+                                      ? Tone.warn
+                                      : Tone.plain,
                                 ),
                               ),
                             ),
@@ -300,11 +306,8 @@ class _Line extends ConsumerWidget {
 }
 
 /// A sheet to type a larger number or step to it. It also shows how the suggestion was worked out.
-Future<void> _askHowMany(BuildContext context, Product product) => showAppSheet<void>(
-  context,
-  title: product.name,
-  builder: (_) => _HowMany(product.id),
-);
+Future<void> _askHowMany(BuildContext context, Product product) =>
+    showAppSheet<void>(context, title: product.name, builder: (_) => _HowMany(product.id));
 
 class _HowMany extends ConsumerWidget {
   const _HowMany(this.productId);
