@@ -11,6 +11,7 @@ import '../../../core/kit.dart';
 import '../../../core/state/reads.dart';
 import '../../common/ask.dart';
 import '../../common/shelf.dart';
+import '../reading.dart';
 
 /// Says kindly that a prescription is needed, or that the pharmacy already has it.
 class RxNote extends ConsumerWidget {
@@ -170,7 +171,8 @@ class _FactsState extends State<Facts> {
       (_warnings, Icons.warning_rounded, p.warnings),
       ('Storage', Icons.inventory_2_rounded, [p.storage]),
     ].where((f) => f.$3.any((line) => line.trim().isNotEmpty)).toList();
-    if (facts.isEmpty && p.about.isEmpty) return const SizedBox.shrink();
+    final reading = readingAbout(p);
+    if (facts.isEmpty && p.about.isEmpty && reading.isEmpty) return const SizedBox.shrink();
     return Padding(
       padding: const EdgeInsets.only(top: Gap.l),
       child: Column(
@@ -182,7 +184,7 @@ class _FactsState extends State<Facts> {
             Text(p.about, style: context.text.bodyMedium),
           ],
           const SizedBox(height: Gap.m),
-          if (facts.isNotEmpty)
+          if (facts.isNotEmpty || reading.isNotEmpty)
             PanelGroup(
               children: [
                 for (final (title, icon, lines) in facts)
@@ -196,12 +198,31 @@ class _FactsState extends State<Facts> {
                       () => _open.contains(title) ? _open.remove(title) : _open.add(title),
                     ),
                   ),
+                for (final page in reading) _ReadMore(page),
               ],
             ),
         ],
       ),
     );
   }
+}
+
+/// Leads out of the app, to what a library for patients says about something in the medicine.
+class _ReadMore extends StatelessWidget {
+  const _ReadMore(this.page);
+
+  final Reading page;
+
+  @override
+  Widget build(BuildContext context) => PanelRow(
+    title: 'Read about ${page.about}',
+    icon: Icons.menu_book_rounded,
+    subtitle: page.there == null
+        ? 'MedlinePlus, from the US National Library of Medicine'
+        : 'MedlinePlus calls it ${page.there}',
+    trailing: Icon(Icons.open_in_new_rounded, size: 18, color: context.pal.muted),
+    onTap: () => Launch.web(context, page.url).ignore(),
+  );
 }
 
 class _Fact extends StatelessWidget {

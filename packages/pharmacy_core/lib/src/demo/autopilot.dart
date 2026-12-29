@@ -271,6 +271,17 @@ final class DemoAutopilot {
 
   /// Reads [rx], and looks on it for what is new on the [order] that waits for it.
   void _check(String shop, Prescription rx, [Order? order]) {
+    // Nobody is there to read a real paper, and a picture of something else must not open the
+    // shelf either.
+    if (rx.status != RxStatus.approved && !rx.photos.any(_isSample)) {
+      _do(shop, 'reviewPrescription', {
+        'id': rx.id,
+        'approve': false,
+        'note':
+            'This is only a demo, so nobody can read your photo. Please use one of the samples.',
+      });
+      return;
+    }
     final doctor = demoDoctorOn(rx);
     final found = {
       if (order != null)
@@ -291,9 +302,7 @@ final class DemoAutopilot {
     _do(shop, 'reviewPrescription', {
       ...read,
       'approve': true,
-      'note': sample == null
-          ? 'Accepted. The demo pharmacist accepts every photo.'
-          : 'Checked. Everything on it is clear.',
+      'note': 'Checked. Everything on it is clear.',
       'onceOnly': sample?.once ?? false,
       'directions': {for (final e in (sample?.how ?? const {}).entries) e.key: e.value.toJson()},
       'suggested': [
@@ -303,12 +312,13 @@ final class DemoAutopilot {
     });
   }
 
-  /// Whether the doctor wrote [line] on [rx]. The samples can be read. A photo of a real paper is
-  /// taken to have everything on it.
+  static bool _isSample(String photo) => photo.startsWith('sample:');
+
+  /// Whether the doctor wrote [line] on [rx]. Only the samples can be read.
   bool _isOn(Prescription rx, OrderLine line) {
     final wanted = _product(line.productId);
     return rx.photos.any((photo) {
-      if (!photo.startsWith('sample:')) return true;
+      if (!_isSample(photo)) return false;
       final sample = samplePrescriptions[photo];
       if (sample == null) return photo.split('|').any((words) => words.endsWith(' ${line.name}'));
       return wanted != null &&

@@ -26,6 +26,7 @@ final class Config {
     this.webOrigin,
     this.isBehindProxy = false,
     this.isDemo = false,
+    this.demoPassword = '',
   });
 
   factory Config.read(Map<String, String> environment, List<String> arguments) {
@@ -67,6 +68,7 @@ final class Config {
       webOrigin: webOrigin,
       isBehindProxy: isBehindProxy,
       isDemo: arguments.contains('--demo'),
+      demoPassword: environment['PHARMACY_DEMO_PASSWORD'] ?? '',
     );
   }
 
@@ -96,4 +98,8 @@ final class Config {
 
   /// Runs the demo pharmacy, apart from the real data.
   final bool isDemo;
+
+  /// The password of everybody in the demo pharmacy, at its first start. When it is empty, it is
+  /// the one that the app names. A demo that the internet can reach needs another.
+  final String demoPassword;
 }

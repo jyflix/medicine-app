@@ -34,6 +34,7 @@ void main() {
       expect((config.data, config.host, config.port), ('data', '0.0.0.0', 8080));
       expect((config.adminPhone, config.adminPassword, config.shopName), ('', '', 'My pharmacy'));
       expect((config.webOrigin, config.isBehindProxy, config.isDemo), (null, false, false));
+      expect(config.demoPassword, '');
     });
 
     test('come from the environment', () {
@@ -47,6 +48,7 @@ void main() {
           'PHARMACY_SHOP_NAME': 'Green Cross',
           'PHARMACY_WEB_ORIGIN': 'https://app.example.com',
           'PHARMACY_BEHIND_PROXY': '1',
+          'PHARMACY_DEMO_PASSWORD': 'only for reviewers',
         },
         ['--demo'],
       );
@@ -54,6 +56,7 @@ void main() {
       expect((config.adminPhone, config.adminPassword), ('98765 43210', ' two  spaces '));
       expect((config.shopName, config.webOrigin), ('Green Cross', 'https://app.example.com'));
       expect((config.isBehindProxy, config.isDemo), (true, true));
+      expect(config.demoPassword, 'only for reviewers');
       for (final off in ['', '0', 'false', 'No', 'off']) {
         expect(Config.read({'PHARMACY_BEHIND_PROXY': off}, []).isBehindProxy, isFalse);
       }
@@ -188,6 +191,19 @@ void main() {
       expect((await demo.signInAs(phone, password: password)).outcome, '409 bad-login');
       final after = [for (final f in folder.listSync()) f.path];
       expect(after.toSet().difference(before.toSet()), {'${folder.path}/demo'});
+    });
+
+    test('of the demo can have a password that not everybody knows', () async {
+      const own = 'only for reviewers';
+      await expectLater(
+        start({'PHARMACY_DEMO_PASSWORD': 'short'}, arguments: ['--demo']),
+        _refuses('PHARMACY_DEMO_PASSWORD must have from 6'),
+      );
+      final demo = await start({'PHARMACY_DEMO_PASSWORD': own}, arguments: ['--demo']);
+      for (final phone in demoLogins.values) {
+        expect((await demo.signInAs(phone, password: demoPassword)).outcome, '409 bad-login');
+        expect((await demo.signInAs(phone, password: own)).status, 200);
+      }
     });
   });
 }

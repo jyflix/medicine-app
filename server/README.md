@@ -45,6 +45,14 @@ Wi-Fi, such as `192.168.1.10:8080`. The phone numbers are `55500 00001` for a cu
 `00002` shopkeeper, `00003` rider, `00004` admin and `00005` support, and the password is always
 `demo123`. Everybody can know that, so put nothing real in there and keep the internet out.
 
+People who have to see it from somewhere else, such as those who check the app for a store, need a
+password that nobody else knows. Choose one before the first start, and use https as in
+[step 4](#4-put-https-in-front):
+
+```sh
+PHARMACY_DEMO_PASSWORD='at least six characters' ./pharmacy-server --demo
+```
+
 Unlike in the demo on a phone, nobody is played for you here: somebody has to accept, pack and ride.
 What you do stays in the folder `data/demo`. Delete it to begin again.
 
@@ -280,6 +288,7 @@ Make room, and the server is back by itself, mostly within half a minute.
 | `PHARMACY_SHOP_NAME` | `My pharmacy` | First start only. Change it in the app later. |
 | `PHARMACY_ADMIN_PHONE` | none | First start only, and needed there. |
 | `PHARMACY_ADMIN_PASSWORD` | made up and shown once | First start only. |
+| `PHARMACY_DEMO_PASSWORD` | `demo123` | First start of the demo only. The password of everybody in it, from 6 to 128 characters. |
 
 The only option is `--demo`. Its data goes into a folder of its own, `demo` inside `DATA_DIR`.
 

@@ -77,10 +77,17 @@ final class Stage {
     return idOf(run(by, 'placeOrder', draft.toJson()));
   }
 
-  String addPrescription({String by = demoCustomerId, String photo = 'pic_1'}) => idOf(
+  /// The paper has the two medicines on it that are ordered here, unless there is another [photo].
+  String addPrescription({String by = demoCustomerId, String? photo}) => idOf(
     run(by, 'addPrescription', {
       'patientName': 'Ananya Rao',
-      'photos': [photo],
+      'photos': [
+        photo ??
+            demoPaper('Dr. S. Hegde', '10 days', [
+              ('Tab Azithromycin 500', '1-0-0'),
+              ('Tab Cetirizine 10', '0-0-1'),
+            ]),
+      ],
     }),
   );
 
@@ -291,17 +298,21 @@ void main() {
     test('a prescription on its own is checked too', () {
       final s = Stage(Role.customer)..play(1);
       final known = s.addPrescription(photo: 'sample:2'), own = s.addPrescription();
+      final real = s.addPrescription(photo: 'pic_1');
       Prescription rx(String id) => s.db.get(Col.prescriptions, id);
       final took = s.until(
-        'both approved',
-        () => rx(known).status == RxStatus.approved && rx(own).status == RxStatus.approved,
+        'all three read',
+        () => [known, own, real].every((id) => rx(id).status != RxStatus.pending),
       );
       expect(took, inInclusiveRange(12, 21));
+      expect((rx(known).status, rx(own).status), (RxStatus.approved, RxStatus.approved));
       expect({
         for (final i in rx(known).suggested) i.productId: i.qty,
       }, samplePrescriptions['sample:2']!.packs);
-      expect(rx(own).suggested, isEmpty, reason: 'nobody really read this photo');
+      expect(rx(own).suggested, isEmpty, reason: 'only the samples fill a basket');
       expect((rx(known).onceOnly, rx(own).onceOnly), (true, false));
+      expect(rx(real).status, RxStatus.rejected, reason: 'nobody can read a real photo');
+      expect(rx(real).reviewNote, contains('Please use one of the samples'));
 
       // A course of antibiotics is bought once.
       final id = s.place(samplePrescriptions['sample:2']!.packs, rx: known);

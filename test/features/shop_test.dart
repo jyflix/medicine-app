@@ -13,6 +13,7 @@ import 'package:pharmacy/features/common/shelf.dart';
 import 'package:pharmacy/features/shop/glance.dart';
 import 'package:pharmacy/features/shop/kept.dart';
 import 'package:pharmacy/features/shop/match.dart';
+import 'package:pharmacy/features/shop/reading.dart';
 import 'package:pharmacy/features/shop/widgets/basket_bar.dart';
 import 'package:pharmacy/features/shop/widgets/heart.dart';
 import 'package:pharmacy/features/shop/widgets/home_header.dart';
@@ -826,6 +827,20 @@ void main() {
       expect(find.bySemanticsLabel(RegExp('^Close')), findsOneWidget);
     });
 
+    testWidgets('leads to a library that says more about what is in it', (tester) async {
+      final app = await open(tester, Paths.product(_parol));
+      final real = Launch.opener, opened = <String>[];
+      Launch.opener = (uri, _) async {
+        opened.add('$uri');
+        return true;
+      };
+      addTearDown(() => Launch.opener = real);
+      await app.see(find.text('Read about paracetamol'));
+      expect(find.text('MedlinePlus calls it acetaminophen'), findsOne);
+      await app.tap(find.text('Read about paracetamol'));
+      expect(opened, ['https://medlineplus.gov/druginfo/meds/a681004.html']);
+    });
+
     testWidgets('goes into the basket from the dock and rolls its price', (tester) async {
       final app = await open(tester, Paths.product(_parol));
       final dock = _stepperOf(_parol).last;
@@ -1246,6 +1261,53 @@ void main() {
       expect(unitsIn(p.copyWith(pack: '2 strips of 10 tablets')), 20);
       expect(unitsIn(p.copyWith(pack: 'Tube of 0.5 g')), 0.5);
       expect(unitsIn(p.copyWith(pack: 'One tube')), isNull);
+    });
+
+    group('what to read about a medicine', () {
+      Product made(String salt, [DosageForm form = DosageForm.tablet]) =>
+          product(_parol).copyWith(salt: salt, form: form);
+      List<String> about(Product p) => [for (final page in readingAbout(p)) page.about];
+      String page(Product p) => readingAbout(p).single.url.split('/').last;
+
+      test('is about each thing in it, in the same order', () {
+        expect(about(product('cold-relief-tablets-10')), [
+          'paracetamol',
+          'phenylephrine',
+          'chlorpheniramine',
+        ]);
+        expect(about(product('calcium-d3-500')), ['calcium carbonate', 'cholecalciferol']);
+      });
+
+      test('is one page about two that belong together, however a shop writes them', () {
+        for (final salt in [
+          'Amoxicillin and clavulanic acid',
+          'Amoxicillin + Clavulanic Acid',
+          'AMOXICILLIN 500 mg&clavulanic acid 125 mg',
+        ]) {
+          final pages = about(made(salt));
+          expect(pages, [
+            if (salt.contains('500')) 'amoxicillin' else 'amoxicillin and clavulanic acid',
+          ]);
+        }
+        expect(about(made('Paracetamol IP 500mg + Caffeine 30mg')), ['paracetamol']);
+      });
+
+      test('goes by the form, since the same thing is used in another way', () {
+        expect(page(made('Diclofenac')), 'a689002.html');
+        expect(page(made('Diclofenac diethylamine', DosageForm.cream)), 'a611002.html');
+        expect(page(product('salbutamol-inhaler')), 'a682145.html');
+        expect(page(made('Salbutamol', DosageForm.syrup)), 'a607004.html');
+        expect(about(made('Azithromycin', DosageForm.drops)), isEmpty);
+      });
+
+      test('is left out where the library has nothing, or the name only looks alike', () {
+        expect(about(product('saline-nasal-drops-10')), isEmpty);
+        expect(about(made('Esomeprazole')), ['esomeprazole']);
+        expect(about(made('Pseudometformin')), isEmpty);
+        for (final p in world.all(Col.products)) {
+          if (p.form == DosageForm.device) expect(about(p), isEmpty, reason: p.id);
+        }
+      });
     });
 
     test('sorting keeps what is out of stock at the end', () {

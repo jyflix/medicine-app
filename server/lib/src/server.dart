@@ -73,7 +73,7 @@ final class PharmacyServer {
           ? Books.of(saved.tables)
           : firstBooks ??
                 (config.isDemo
-                    ? await demoShop(now(), hashing)
+                    ? await demoShop(config, now(), hashing)
                     : await newShop(config, now(), hashing, say));
       final shop = Shop(
         books,

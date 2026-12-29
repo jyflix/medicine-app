@@ -666,6 +666,11 @@ class _Samples extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         Text('Or use a sample', style: context.text.titleMedium),
+        const SizedBox(height: 2),
+        Text(
+          'The pharmacist in the demo can only read these.',
+          style: context.text.bodyMedium!.copyWith(color: context.pal.muted),
+        ),
         const SizedBox(height: Gap.m),
         Row(
           spacing: Gap.m,

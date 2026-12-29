@@ -66,10 +66,18 @@ Future<Books> newShop(Config config, DateTime now, Hasher hasher, void Function(
   return books;
 }
 
-/// The pharmacy that the app shows in demo mode. Everybody has the same well-known password.
-Future<Books> demoShop(DateTime now, Hasher hasher) async {
+/// The pharmacy that the app shows in demo mode. Everybody has the same password, and unless
+/// [config] names another, it is the well-known one.
+Future<Books> demoShop(Config config, DateTime now, Hasher hasher) async {
+  final password = config.demoPassword.isEmpty ? demoPassword : config.demoPassword;
+  if (password.length < Passwords.minLength || password.length > Passwords.maxLength) {
+    throw const StartProblem(
+      'PHARMACY_DEMO_PASSWORD must have from ${Passwords.minLength} to ${Passwords.maxLength} '
+      'characters.',
+    );
+  }
   final demo = buildDemoWorld(now);
-  final hash = await hasher.hash(demoPassword);
+  final hash = await hasher.hash(password);
   return Books(db: demo.db, vault: demo.vault.map((id, _) => MapEntry(id, hash)));
 }
 
