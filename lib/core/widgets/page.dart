@@ -676,6 +676,8 @@ class PinnedBar extends StatelessWidget {
   Widget build(BuildContext context) {
     final media = MediaQuery.of(context), keyboard = media.viewInsets.bottom;
     final rest = [media.viewPadding.bottom, media.padding.bottom, 12.0].reduce(math.max);
+    // The bar of the tabs is a neighbour that it must not touch.
+    final gap = media.padding.bottom > media.viewPadding.bottom ? Gap.m : 4;
     return Padding(
       padding: EdgeInsets.only(bottom: keyboard),
       child: CustomPaint(
@@ -684,7 +686,7 @@ class PinnedBar extends StatelessWidget {
           builder: (context, box) {
             final side = pageInset(box.maxWidth);
             return Padding(
-              padding: EdgeInsets.fromLTRB(side, 22, side, keyboard > 0 ? 12 : rest + 4),
+              padding: EdgeInsets.fromLTRB(side, 22, side, keyboard > 0 ? 12 : rest + gap),
               child: child,
             );
           },
