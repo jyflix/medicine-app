@@ -95,8 +95,8 @@ TextSpan emphasise(BuildContext context, String text, String query) {
   );
 }
 
-/// Why a product turned up when its name does not say so: "For fever", "Contains
-/// paracetamol". Null when the name is reason enough.
+/// Why a product turned up when its name does not say so: "For fever", "Contains paracetamol". Null
+/// when the name is reason enough.
 String? whyFound(Product p, String query) {
   if (matchesIn(p.name, query, inside: true).isNotEmpty) return null;
   for (final name in p.alsoKnownAs) {
@@ -104,10 +104,17 @@ String? whyFound(Product p, String query) {
   }
   if (_useFor(p, query) case final use?) return 'For ${_small(use)}';
   if (p.form != DosageForm.device && matchesIn(p.salt, query, inside: true).isNotEmpty) {
-    return 'Contains ${_small(p.salt)}';
+    return 'Contains ${_small(_askedIn(p.salt, query))}';
   }
   return null;
 }
+
+/// The ingredients of [salt] that [query] asks for, by the name it uses: "vitamin D3", and not
+/// "calcium carbonate and cholecalciferol (vitamin D3)".
+String _askedIn(String salt, String query) => [
+  for (final name in salt.split(RegExp(r', | and | \(|\)')))
+    if (matchesIn(name, query, inside: true).isNotEmpty) name,
+].join(' and ');
 
 /// Whether it is only here for what it helps with, and not because somebody asked for it.
 bool isForUse(Product p, String query) => whyFound(p, query) != null && _useFor(p, query) != null;

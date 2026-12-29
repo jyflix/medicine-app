@@ -7,6 +7,7 @@ import 'package:pharmacy_core/pharmacy_core.dart';
 import '../../../core/kit.dart';
 import '../../common/layout.dart';
 import '../match.dart';
+import 'shop_note.dart';
 
 /// For somebody who types what no pharmacy is fast enough for: who to call, and one button
 /// that does it.
@@ -78,43 +79,31 @@ class ResultLine extends StatelessWidget {
   /// name.
   final VoidCallback onAsk;
 
-  static const _rx = 'These need a prescription. Not sure what helps?';
-
   @override
   Widget build(BuildContext context) {
-    final pal = context.pal, style = context.text.bodyMedium!;
     final why = whyThese(query, shown);
     final asks = why == null && shown.isNotEmpty && shown.every((p) => _onlyDoctor(p, query));
     return Swap(
       alignment: Alignment.topLeft,
       child: switch (why) {
-        final why? => SizedBox(
+        final why? => Semantics(
           key: ValueKey(why),
-          width: double.infinity,
-          child: Semantics(
-            liveRegion: true,
-            child: Text(why, style: style.copyWith(fontWeight: FontWeight.w600)),
+          liveRegion: true,
+          child: Panel(
+            color: context.pal.infoSoft,
+            padding: ShopNote.pad,
+            child: ShopNote(icon: Icons.info_rounded, text: paired(why)),
           ),
         ),
-        _ when asks => Pressable(
+        _ when asks => Panel(
           key: const ValueKey('ask'),
-          onTap: onAsk,
-          label: '$_rx Ask the pharmacist',
-          depth: 0.985,
-          child: SizedBox(
-            width: double.infinity,
-            child: Text.rich(
-              TextSpan(
-                text: '$_rx ',
-                children: [
-                  TextSpan(
-                    text: 'Ask the pharmacist.',
-                    style: context.text.labelLarge!.copyWith(color: pal.primaryText),
-                  ),
-                ],
-              ),
-              style: style,
-            ),
+          color: context.pal.infoSoft,
+          padding: ShopNote.pad,
+          child: ShopNote(
+            icon: Icons.description_rounded,
+            title: 'Prescription required',
+            text: 'A doctor decides what is right for you.',
+            action: AskCapsule(onTap: onAsk, tone: ButtonTone.light),
           ),
         ),
         _ => _Count(
@@ -130,7 +119,7 @@ class ResultLine extends StatelessWidget {
   static bool _onlyDoctor(Product p, String query) => p.needsRx && isForUse(p, query);
 }
 
-/// How many products there are. Says so when a slip had to be forgiven to find them.
+/// How many results there are. Says so when a slip had to be forgiven to find them.
 class _Count extends StatelessWidget {
   const _Count(this.found, {super.key, required this.close});
 
@@ -140,8 +129,8 @@ class _Count extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final words = switch ((close, found)) {
-      (false, 1) => ' product',
-      (false, _) => ' products',
+      (false, 1) => ' result',
+      (false, _) => ' results',
       (true, 1) => ' close match',
       (true, _) => ' close matches',
     };
@@ -156,4 +145,22 @@ class _Count extends StatelessWidget {
       ),
     );
   }
+}
+
+/// The way to a person, where the app has found nothing better.
+class AskCapsule extends StatelessWidget {
+  const AskCapsule({super.key, required this.onTap, this.tone = ButtonTone.soft});
+
+  final VoidCallback onTap;
+  final ButtonTone tone;
+
+  @override
+  Widget build(BuildContext context) => CapsuleButton(
+    label: 'Ask the pharmacist',
+    icon: Icons.chat_bubble_outline_rounded,
+    tone: tone,
+    small: true,
+    expand: false,
+    onPressed: onTap,
+  );
 }

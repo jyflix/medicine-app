@@ -30,6 +30,13 @@ String wholeTimes(String words) => words.replaceAll(RegExp(r' (?=[ap]m\b)'), '\u
 /// [words] in which a figure stays with what it counts, never "650" above "mg".
 String wholeFigures(String words) => words.replaceAll(RegExp(r'(?<=\d) '), '\u00a0');
 
+/// [words] whose last two stay together, so that none stands alone on the last line. A number goes
+/// with the word before it, as in "type 2 diabetes" and "these 5."
+String paired(String words) => words.replaceAll(
+  RegExp(r' (?=\S+$)|(?<!\bof) (?=\d+ \S+$)| (?=\d+\.(?: |$))'),
+  '\u00a0',
+);
+
 /// [words] that go on in the next line after a comma rather than in the middle of a part, so that
 /// "about 2 days" is only taken apart where it is longer than a line, which is [width] wide.
 String tied(BuildContext context, String words, TextStyle style, double width) {

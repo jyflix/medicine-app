@@ -8,12 +8,14 @@ import '../../../core/format.dart';
 import '../../../core/kit.dart';
 import '../../../core/state/cart.dart';
 import '../../../core/state/reads.dart';
+import '../../common/layout.dart' show tied;
 import '../glance.dart';
 import 'pack_flight.dart';
+import 'shelf_parts.dart' show nameScaler;
 import 'ticket_stub.dart';
 
-/// A coupon as a paper ticket. "Use" tears off the stub with the code on it and throws it
-/// into the basket. Taken out again, the stub comes back and the ticket is whole.
+/// A coupon as a paper ticket. "Apply" tears off the stub with the code on it and throws it
+/// into the basket. Removed again, the stub comes back and the ticket is whole.
 class CouponTicket extends ConsumerStatefulWidget {
   const CouponTicket({super.key, required this.offer});
 
@@ -106,19 +108,25 @@ class _CouponTicketState extends ConsumerState<CouponTicket> with SingleTickerPr
     final quiet = never || (widget.offer.idle && !isIn);
     return LayoutBuilder(
       builder: (context, box) {
-        final scale = MediaQuery.textScalerOf(context).scale(10) / 10;
-        // With large words the stub goes under the ticket, over the whole width.
-        final below = scale > 1.35 || box.maxWidth < 270;
+        final scale = context.letters;
+        // With the very large words of some phones the stub goes under the ticket, over the whole
+        // width.
+        final below = scale > 1.42 || box.maxWidth < 270;
         final wide = below
             ? box.maxWidth
-            : math.min(112 * scale.clamp(1.0, 1.35), box.maxWidth * 0.34);
+            : math.min(104 * math.max(1, scale).toDouble(), box.maxWidth * 0.32);
+        const pad = EdgeInsets.fromLTRB(18, 16, 12, 16);
         final main = ClipPath(
           clipper: TicketClipper(below ? TicketEdge.bottom : TicketEdge.right),
           child: ColoredBox(
             color: never ? pal.sunken : pal.surface,
             child: Padding(
-              padding: const EdgeInsets.fromLTRB(20, 18, 18, 18),
-              child: _Words(widget.offer, isIn: isIn),
+              padding: pad,
+              child: _Words(
+                widget.offer,
+                isIn: isIn,
+                room: box.maxWidth - (below ? 0 : wide) - pad.horizontal,
+              ),
             ),
           ),
         );
@@ -157,113 +165,125 @@ class _CouponTicketState extends ConsumerState<CouponTicket> with SingleTickerPr
   }
 }
 
-/// What it gives, and in plain words what it still needs.
+/// What it gives and for which orders, and one line for what matters most about it now.
 class _Words extends ConsumerWidget {
-  const _Words(this.offer, {required this.isIn});
+  const _Words(this.offer, {required this.isIn, required this.room});
 
   final Offer offer;
   final bool isIn;
 
-  /// The icon with the space after it, so that the line under it can start where the words do.
-  static const double _icon = 23;
+  /// How wide a line may be.
+  final double room;
+
+  static const double _icon = 17, _gap = 6;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final pal = context.pal;
-    final now = ref.watch(clockProvider)();
-    final (icon, words, tone) = _state(ref);
     final c = offer.coupon;
+    // How often it can be used goes into the line with the last day.
+    final (terms, often) = switch (c.details.split('. ')) {
+      [final terms, final often] when often.startsWith('Valid ') => (terms, often),
+      _ => (c.details, null),
+    };
+    final note = _note(ref, often);
+    final gives = switch (c.kind) {
+      CouponKind.percent => '${c.value}% off',
+      CouponKind.flat => '${Money(c.value)} off',
+      CouponKind.freeDelivery => 'Free delivery',
+    };
+    final title = context.text.headlineMedium!;
     final style = context.text.labelMedium!.copyWith(height: 1.35);
-    final scale = MediaQuery.textScalerOf(context).scale(10) / 10;
+    final line = MediaQuery.textScalerOf(context).scale(style.fontSize!) * style.height!;
     return Column(
       mainAxisAlignment: MainAxisAlignment.center,
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Text(
-          switch (c.kind) {
-            CouponKind.percent => '${c.value}% off',
-            CouponKind.flat => '${Money(c.value)} off',
-            CouponKind.freeDelivery => 'Free delivery',
-          },
-          style: context.text.headlineMedium!.copyWith(
-            color: offer.never == null ? null : pal.muted,
-          ),
+          gives,
+          textScaler: nameScaler(context, gives, style: title, room: room),
+          style: title.copyWith(color: offer.never == null ? null : pal.muted),
         ),
         const SizedBox(height: 2),
-        Text(c.details, style: context.text.bodySmall),
-        const SizedBox(height: 10),
-        Swap(
-          alignment: Alignment.centerLeft,
-          child: Row(
-            key: ValueKey(words),
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              SizedBox(
-                width: _icon,
-                height: style.fontSize! * style.height! * scale,
-                child: Align(
-                  alignment: Alignment.centerLeft,
-                  child: Icon(icon, size: math.min(_icon - 6, 17 * scale), color: tone),
-                ),
-              ),
-              Expanded(
-                child: Text(words, style: style.copyWith(color: tone)),
-              ),
-            ],
-          ),
+        Text(
+          // Goes on below after a comma rather than in the middle of a condition.
+          tied(context, terms, context.text.bodySmall!, room),
+          style: context.text.bodySmall,
         ),
-        if (offer.never == null && !_isFar(now))
-          Padding(
-            padding: const EdgeInsets.only(left: _icon),
-            child: Text(_ends(now), style: context.text.bodySmall),
-          ),
+        Unfold(
+          child: note == null
+              ? null
+              : Padding(
+                  key: ValueKey(note.words),
+                  padding: const EdgeInsets.only(top: 10),
+                  child: Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    spacing: _gap,
+                    children: [
+                      SizedBox(
+                        height: line,
+                        child: Icon(note.icon, size: _icon, color: note.tone),
+                      ),
+                      Expanded(
+                        child: Text(
+                          tied(context, note.words, style, room - _icon - _gap),
+                          style: style.copyWith(color: note.tone),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+        ),
       ],
     );
   }
 
-  (IconData, String, Color) _state(WidgetRef ref) {
+  /// Why it cannot be used, what it saves, what is still missing, or how [often] and how long it can
+  /// be used. Only the first of them that is true.
+  ({IconData icon, String words, Color tone})? _note(WidgetRef ref, String? often) {
     final pal = ref.context.pal;
     final c = offer.coupon;
     if (offer.never case final never?) {
       return (
-        Icons.block_rounded,
-        c.firstOrderOnly ? 'First order only' : never.replaceAll('.', ''),
-        pal.muted,
+        icon: Icons.block_rounded,
+        words: c.firstOrderOnly ? 'First order only' : never.replaceAll('.', ''),
+        tone: pal.muted,
       );
     }
-    if (ref.watch(cartProvider.select((cart) => cart.isEmpty))) {
+    final empty = ref.watch(cartProvider.select((cart) => cart.isEmpty));
+    if (!empty && offer.saves.isPositive) {
       return (
-        Icons.shopping_basket_outlined,
-        c.minOrder.isZero ? 'For any basket' : 'For baskets from ${c.minOrder}',
-        pal.ink,
+        icon: isIn ? Icons.check_circle_rounded : Icons.savings_rounded,
+        words: '${isIn ? 'You save' : 'Save'} ${offer.saves}',
+        tone: pal.good,
       );
     }
-    if (offer.short.isPositive) {
+    if (!empty && offer.idle) {
       return (
-        Icons.add_circle_outline_rounded,
-        'Add ${offer.short} more${isIn ? ' and it counts' : ''}',
-        pal.ink,
+        icon: Icons.info_outline_rounded,
+        words: c.kind == CouponKind.freeDelivery
+            ? 'Delivery is already free'
+            : 'No extra savings on this order',
+        tone: pal.ink,
       );
     }
-    if (offer.idle) {
-      return c.kind == CouponKind.freeDelivery
-          ? (Icons.check_circle_outline_rounded, 'Delivery is already free', pal.ink)
-          : (Icons.schedule_rounded, 'Better for another basket', pal.ink);
+    if (!empty && offer.short.isPositive) {
+      return (
+        icon: Icons.add_circle_outline_rounded,
+        words: 'Add ${offer.short} more',
+        tone: pal.ink,
+      );
     }
+    final now = ref.watch(clockProvider)();
+    // The last day only matters once it is close.
+    if (c.endsAt.difference(now).inDays > 13) {
+      return often == null ? null : (icon: Icons.repeat_rounded, words: often, tone: pal.muted);
+    }
+    final day = midSentence(dayLabel(c.endsAt, now));
     return (
-      isIn ? Icons.check_circle_rounded : Icons.savings_rounded,
-      '${isIn ? 'You save' : 'Saves you'} ${offer.saves}',
-      pal.good,
+      icon: Icons.schedule_rounded,
+      words: often == null ? 'Ends $day' : '$often, ends $day',
+      tone: pal.warn,
     );
   }
-
-  /// The last day only matters once it is close.
-  bool _isFar(DateTime now) => offer.coupon.endsAt.difference(now).inDays > 13;
-
-  String _ends(DateTime now) =>
-      'Ends ${switch (dayLabel(offer.coupon.endsAt, now)) {
-        'Today' => 'today',
-        'Tomorrow' => 'tomorrow',
-        final day => day,
-      }}';
 }

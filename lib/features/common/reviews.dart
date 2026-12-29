@@ -5,6 +5,7 @@ import 'package:pharmacy_core/pharmacy_core.dart';
 import '../../core/format.dart';
 import '../../core/kit.dart';
 import '../../core/state/reads.dart';
+import 'layout.dart' show paired;
 import 'report.dart';
 import 'shelf.dart' show reviewsProvider;
 
@@ -27,68 +28,83 @@ class _All extends ConsumerWidget {
     final all = ref.watch(reviewsProvider(productId));
     // Whoever reports a review does not see it any more, and it may have been the last one.
     if (all.isEmpty) {
-      return const EmptyState(art: Spot(SpotKind.messages), title: 'Nothing else to read here');
+      return const EmptyState(art: Spot(SpotKind.messages), title: 'No reviews yet');
     }
     return ListView.separated(
       padding: const EdgeInsets.fromLTRB(Gap.page, Gap.s, Gap.page, Gap.xl),
       itemCount: all.length,
-      separatorBuilder: (_, _) =>
-          const Padding(padding: EdgeInsets.only(bottom: 14), child: Divider()),
+      separatorBuilder: (_, _) => const Divider(),
       itemBuilder: (_, i) => ReviewLines(all[i]),
     );
   }
 }
 
-/// What somebody wrote about a product, and a quiet way to report it. The room that a finger needs
-/// for that is also the room before whatever comes next.
+/// What somebody wrote about a product, with a flag to report it.
 class ReviewLines extends ConsumerWidget {
   const ReviewLines(this.review, {super.key});
 
   final Review review;
 
+  static const double _flag = 48;
+
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final r = review, text = context.text, me = ref.watch(meProvider);
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        MergeSemantics(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            spacing: 4,
-            children: [
-              Row(
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 10),
+      child: Stack(
+        children: [
+          ConstrainedBox(
+            constraints: const BoxConstraints(minHeight: _flag, minWidth: double.infinity),
+            child: MergeSemantics(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Expanded(
+                  const SizedBox(height: 2),
+                  Padding(
+                    padding: const EdgeInsets.only(right: _flag),
                     child: Text(r.userId == me?.id ? 'You' : r.userName, style: text.titleSmall),
                   ),
-                  const SizedBox(width: Gap.s),
-                  Text(dayLabel(r.createdAt, ref.watch(clockProvider)()), style: text.bodySmall),
+                  const SizedBox(height: 3),
+                  Row(
+                    spacing: Gap.s,
+                    children: [
+                      StarRating(value: r.stars.toDouble(), size: 14),
+                      Expanded(
+                        child: Text(
+                          dayLabel(r.createdAt, ref.watch(clockProvider)()),
+                          style: text.bodySmall,
+                        ),
+                      ),
+                    ],
+                  ),
+                  if (r.text.isNotEmpty) ...[
+                    const SizedBox(height: 4),
+                    Text(paired(r.text), style: text.bodyMedium),
+                  ],
                 ],
-              ),
-              StarRating(value: r.stars.toDouble(), size: 14),
-              if (r.text.isNotEmpty) Text(r.text, style: text.bodyMedium),
-            ],
-          ),
-        ),
-        if (!mayReport(me, r.userId))
-          const SizedBox(height: 14)
-        else
-          Pressable(
-            onTap: () => showReport(context, r.id).ignore(),
-            shape: const StadiumBorder(),
-            label: 'Report the review of ${r.userName}',
-            child: ConstrainedBox(
-              constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
-              child: Align(
-                alignment: AlignmentDirectional.centerStart,
-                widthFactor: 1,
-                heightFactor: 1,
-                child: Text('Report', style: text.labelMedium!.copyWith(color: context.pal.muted)),
               ),
             ),
           ),
-      ],
+          if (mayReport(me, r.userId))
+            Positioned(
+              top: 0,
+              right: 0,
+              child: Pressable(
+                onTap: () => showReport(context, r.id).ignore(),
+                shape: const CircleBorder(),
+                label: 'Report the review of ${r.userName}',
+                child: SizedBox.square(
+                  dimension: _flag,
+                  child: Align(
+                    alignment: Alignment.centerRight,
+                    child: Icon(Icons.flag_outlined, size: 20, color: context.pal.muted),
+                  ),
+                ),
+              ),
+            ),
+        ],
+      ),
     );
   }
 }

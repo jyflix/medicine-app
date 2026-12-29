@@ -37,7 +37,7 @@ class OffersScreen extends ConsumerWidget {
           if (products.isNotEmpty) ...[
             PageSliver(
               top: offers.isEmpty ? 0 : Gap.xl,
-              child: const SliverToBoxAdapter(child: SectionTitle('Good prices today')),
+              child: const SliverToBoxAdapter(child: SectionTitle("Today's deals")),
             ),
             PageSliver(
               top: Gap.m,
@@ -48,8 +48,8 @@ class OffersScreen extends ConsumerWidget {
             SliverToBoxAdapter(
               child: EmptyState(
                 title: 'No offers right now',
-                body: 'New ones show up here and on your home page.',
-                action: 'Look around the shop',
+                body: 'New offers show up here.',
+                action: 'Continue shopping',
                 onAction: () => context.go(Paths.customerHome),
               ),
             ),

@@ -22,6 +22,7 @@ void main() {
     bool dark = false,
     double text = 1,
     Size size = phone,
+    DateTime? now,
     void Function(Db db)? prepare,
   }) async {
     final app = await startApp(
@@ -31,6 +32,7 @@ void main() {
       dark: dark,
       text: text,
       size: size,
+      now: now,
       prepare: prepare,
     );
     if (path != Paths.customerHome) await app.push(path);
@@ -51,7 +53,7 @@ void main() {
     testWidgets('home $look', (tester) async {
       final app = await open(tester, Paths.customerHome, dark: dark);
       await shot(tester, 'shop_home_${look}_1');
-      await tester.tap(stepperOf('Metformin 500').first);
+      await tester.tap(stepperOf('Paracetamol 650').first);
       await app.settle();
       await shot(tester, 'shop_home_${look}_2');
       await scroll(tester, app, 560);
@@ -151,7 +153,7 @@ void main() {
     testWidgets('sold out product $look', (tester) async {
       final app = await open(tester, Paths.product('calcium-d3-500'), dark: dark);
       await shot(tester, 'shop_product_out_${look}_1');
-      await tester.tap(find.text('Tell me').last);
+      await tester.tap(find.text('Notify me').last);
       await app.settle(5000);
       await shot(tester, 'shop_product_out_${look}_2');
     });
@@ -162,7 +164,7 @@ void main() {
     });
   }
 
-  for (final (text, name) in const [(1.3, 'larger'), (1.5, 'largest')]) {
+  for (final (text, name) in const [(0.92, 'smaller'), (1.3, 'larger'), (1.5, 'largest')]) {
     testWidgets('$name letters on a small phone', (tester) async {
       final app = await open(tester, Paths.customerHome, text: text, size: const Size(360, 780));
       for (var i = 1; i <= 4; i++) {
@@ -195,6 +197,41 @@ void main() {
     await shot(tester, 'shop_home_new_1');
     await scroll(tester, app, 640);
     await shot(tester, 'shop_home_new_2');
+  });
+
+  testWidgets('home, when it cannot deliver right now', (tester) async {
+    ShopSettings shop(Db db) => db.all(Col.settings).first;
+    void hours(Db db, {List<int> closed = const []}) => db.put(
+      Col.settings,
+      shop(db).copyWith(opensAt: 8 * 60, closesAt: 22 * 60, closedWeekdays: closed),
+    );
+    void addresses(Db db, Address? Function(Address a) become) {
+      for (final a in db.all(Col.addresses).toList()) {
+        final b = become(a);
+        b == null ? db.remove(Col.addresses, a.id) : db.put(Col.addresses, b);
+      }
+    }
+
+    for (final (name, now, prepare) in <(String, DateTime?, void Function(Db db))>[
+      ('night', DateTime(2026, 6, 18, 23), hours),
+      (
+        'tomorrow',
+        DateTime(2026, 6, 18, 12, 30),
+        (db) => hours(db, closed: [DateTime.friday]),
+      ),
+      ('paused', null, (db) => db.put(Col.settings, shop(db).copyWith(open: false))),
+      ('soon', null, (db) => db.put(Col.settings, shop(db).copyWith(at: const GeoPoint(0, 0)))),
+      ('nowhere', null, (db) => addresses(db, (a) => null)),
+      (
+        'far',
+        null,
+        (db) => addresses(db, (a) => a.copyWith(at: GeoPoint(a.at.lat + 2, a.at.lng))),
+      ),
+    ]) {
+      await open(tester, Paths.customerHome, now: now, prepare: prepare);
+      await shot(tester, 'shop_home_$name');
+      await tester.pumpWidget(const SizedBox());
+    }
   });
 
   testWidgets('home, while several orders are open', (tester) async {
@@ -301,7 +338,8 @@ void main() {
         await app.settle();
       }
 
-      for (var i = 0; i < 20 && find.text('Report').evaluate().isEmpty; i++) {
+      final flags = find.byIcon(Icons.flag_outlined);
+      for (var i = 0; i < 20 && flags.evaluate().isEmpty; i++) {
         await scroll(tester, app, 300);
       }
       Scrollable.ensureVisible(tester.element(find.text('Reviews')), alignment: 0.1).ignore();
@@ -313,7 +351,7 @@ void main() {
         await tap(all);
         await shot(tester, 'shop_reviews_all_$look');
       }
-      await tap(find.text('Report').hitTestable().first);
+      await tap(flags.hitTestable().first);
       await shot(tester, 'shop_report_$look');
       await tap(find.text('Something else'));
       await shot(tester, 'shop_report_words_$look');
@@ -326,14 +364,15 @@ void main() {
       // Whoever writes a review is told when one of its words has no place there.
       app.router.go(Paths.product('paracetamol-650'));
       await app.settle();
-      for (var i = 0; i < 20 && find.text('Write a review').evaluate().isEmpty; i++) {
+      final rate = find.text('Rate this product');
+      for (var i = 0; i < 20 && rate.evaluate().isEmpty; i++) {
         await scroll(tester, app, 300);
       }
-      await tap(find.text('Write a review').last);
+      await tap(rate);
       await tester.tapAt(tester.getRect(find.byType(StarPicker)).centerLeft + const Offset(20, 0));
       await app.settle();
       await tester.enterText(find.byType(EditableText).last, 'What a sh1t strip. Two were broken.');
-      await tap(find.text('Send review'));
+      await tap(find.text('Post review'));
       await shot(tester, 'shop_review_refused_$look');
 
       // The only words are reported, and the stars are left.
@@ -371,7 +410,7 @@ void main() {
 
   testWidgets('adding', (tester) async {
     await open(tester, Paths.customerHome);
-    await tester.tap(stepperOf('Metformin 500').first);
+    await tester.tap(stepperOf('Paracetamol 650').first);
     await filmstrip(tester, 'shop_add', [
       0, 60, 120, 180, 240, 300, 360, 420, 480, 520, 560, 600, 640, 680, 740, 800, 880, 960, //
     ], columns: 9);
@@ -404,7 +443,7 @@ void main() {
     await filmstrip(tester, 'shop_tear', [
       0, 60, 120, 180, 240, 300, 360, 440, 520, 600, 680, 760, 840, 920, 1000, 1200, //
     ], columns: 8);
-    await tester.tap(find.text('Take out'));
+    await tester.tap(find.text('Remove'));
     await filmstrip(tester, 'shop_untear', [0, 80, 160, 240, 320, 400, 480, 600], columns: 8);
   });
 

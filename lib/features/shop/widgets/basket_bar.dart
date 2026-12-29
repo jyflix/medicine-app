@@ -178,7 +178,7 @@ class _BasketBarState extends ConsumerState<BasketBar>
 
   String get _label => [
     'View basket',
-    packs(_now.units),
+    count(_now.units, 'item'),
     '${_now.goods}',
     _now.toFree.isPositive ? '${_now.toFree} more for free delivery' : 'Free delivery',
   ].join(', ');

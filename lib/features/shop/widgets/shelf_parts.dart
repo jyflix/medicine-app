@@ -10,6 +10,7 @@ import 'package:pharmacy_core/pharmacy_core.dart';
 import '../../../core/kit.dart';
 import '../../../core/state/cart.dart';
 import '../../../core/state/reads.dart';
+import '../../common/layout.dart' show lineWidth;
 import '../../common/shelf.dart';
 import '../glance.dart';
 import 'pack_flight.dart';
@@ -22,17 +23,14 @@ class PackPicture extends StatefulWidget {
     required this.product,
     required this.size,
     this.large = false,
-    this.plain = false,
   });
 
   final Product product;
   final double size;
 
-  /// The one the others travel to, on the product's own page. It is a little alive.
+  /// The one the others travel to, on the product's own page. It is a little alive, and it has no
+  /// badge, as the page says the same in words.
   final bool large;
-
-  /// Leaves out the badge, for where the picture is too small to read it.
-  final bool plain;
 
   @override
   State<PackPicture> createState() => PackPictureState();
@@ -82,7 +80,7 @@ class PackPictureState extends State<PackPicture> with SingleTickerProviderState
       child: ValueListenableBuilder(
         valueListenable: _tripOf(context),
         builder: (context, trip, _) => MedicineTile(
-          product: widget.plain ? p.copyWith(needsRx: false, fromYears: () => null) : p,
+          product: widget.large ? p.copyWith(needsRx: false, fromYears: () => null) : p,
           size: widget.size,
           hero: widget.large || trip?.pack == this,
           alive: widget.large,
@@ -135,45 +133,51 @@ class StaysHere extends StatelessWidget {
   }
 }
 
-/// What it costs, with the printed price struck through when that is more. A medicine on
-/// prescription is no offer: there the printed price is a fact beside the other.
+/// The reader's text size for the [name] of a product. Where that is only a little too long for a
+/// line of [room] pixels, its letters give way, down to [least] of their size, rather than leaving
+/// "650" alone on a second line. They never grow beyond [most].
+TextScaler nameScaler(
+  BuildContext context,
+  String name, {
+  required TextStyle style,
+  required double room,
+  double least = 0.86,
+  double most = 2,
+}) {
+  final whole = wholeWords(context, name, style: style, room: room, most: most);
+  // The space between the letters stays as it is.
+  final gaps = (style.letterSpacing ?? 0) * name.length;
+  final wide = lineWidth(name, style, whole) - gaps, place = room - 0.5 - gaps;
+  if (wide <= place || wide * least > place) return whole;
+  final size = style.fontSize!;
+  return TextScaler.linear(whole.scale(size) / size * place / wide);
+}
+
+/// What it costs, and under it the printed price, struck through, when that is more. A medicine on
+/// prescription is no offer: there the printed price is only a fact.
 class PriceTag extends StatelessWidget {
-  const PriceTag(this.product, {super.key, this.inline = false, this.percent = false});
+  const PriceTag(this.product, {super.key, this.percent = false});
 
   final Product product;
-
-  /// Puts the printed price beside the price instead of under it.
-  final bool inline;
 
   /// Adds how much is off, for places where the picture does not say it.
   final bool percent;
 
   static const double _size = 16;
   static const double _small = 13;
+  static const double _line = 1.25;
 
-  static ({double line, double stacked}) heightOf(BuildContext context) {
+  /// How high it is with the printed price under the price.
+  static double heightOf(BuildContext context) {
     final text = MediaQuery.textScalerOf(context);
-    final line = text.scale(_size) * 1.25;
-    return (line: line, stacked: line + text.scale(_small) * 1.25);
+    return (text.scale(_size) + text.scale(_small)) * _line;
   }
 
   @override
   Widget build(BuildContext context) {
     final p = product, pal = context.pal;
     final cut = p.offPercent > 0, offer = p.mayPromote;
-    final price = Text('${p.price}', maxLines: 1, style: numberStyle(_size, color: pal.ink));
-    final small = context.text.bodySmall!.copyWith(fontSize: _small, height: 1.25);
-    final before = offer
-        ? Text(
-            '${p.mrp}',
-            maxLines: 1,
-            semanticsLabel: 'instead of ${p.mrp}',
-            style: small.copyWith(
-              decoration: TextDecoration.lineThrough,
-              decorationColor: pal.muted,
-            ),
-          )
-        : Text('MRP ${p.mrp}', maxLines: 1, style: small);
+    final small = context.text.bodySmall!.copyWith(fontSize: _small, height: _line);
     return FittedBox(
       fit: BoxFit.scaleDown,
       alignment: Alignment.centerLeft,
@@ -181,21 +185,78 @@ class PriceTag extends StatelessWidget {
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Row(
-            mainAxisSize: MainAxisSize.min,
-            spacing: 6,
-            children: [price, if (cut && inline) before],
+          Text(
+            '${p.price}',
+            maxLines: 1,
+            style: numberStyle(_size, color: pal.ink).copyWith(height: _line),
           ),
-          if (cut && !inline) before,
-          if (cut && percent && offer)
-            Text(
-              '${p.offPercent}% off',
-              style: small.copyWith(color: pal.good, fontWeight: FontWeight.w700),
+          if (cut)
+            Row(
+              mainAxisSize: MainAxisSize.min,
+              spacing: 6,
+              children: [
+                offer
+                    ? Text(
+                        '${p.mrp}',
+                        maxLines: 1,
+                        semanticsLabel: 'instead of ${p.mrp}',
+                        style: small.copyWith(
+                          decoration: TextDecoration.lineThrough,
+                          decorationColor: pal.muted,
+                        ),
+                      )
+                    : Text('MRP ${p.mrp}', maxLines: 1, style: small),
+                if (offer && percent)
+                  Text(
+                    '${p.offPercent}% off',
+                    maxLines: 1,
+                    style: small.copyWith(color: pal.good, fontWeight: FontWeight.w700),
+                  ),
+              ],
             ),
         ],
       ),
     );
   }
+}
+
+/// The price on the left and the button on the right, at the foot of a card or a row. It lies over
+/// that, so that a tap on the button never opens the page. The price makes room as the button
+/// opens, and a screen reader hears it with the name of the product.
+class PriceRow extends StatelessWidget {
+  const PriceRow({super.key, required this.price, required this.action, this.gap = 6});
+
+  final Widget price, action;
+
+  /// Between the two. On a card every pixel counts for the price.
+  final double gap;
+
+  @override
+  Widget build(BuildContext context) => Row(
+    children: [
+      Expanded(
+        child: IgnorePointer(
+          child: ExcludeSemantics(
+            child: Align(alignment: Alignment.centerLeft, child: price),
+          ),
+        ),
+      ),
+      SizedBox(width: gap),
+      action,
+    ],
+  );
+}
+
+/// Where the button of a product stands, and with that how much room it has.
+enum AddPlace {
+  /// On a narrow card, beside the price. A symbol has to do.
+  card,
+
+  /// In a row. Only a plus until there is something to count, and words for anything else.
+  row,
+
+  /// The main button of a page.
+  page,
 }
 
 /// Puts a product into the basket. Every pack that is added is thrown there from [pack].
@@ -206,13 +267,13 @@ class BasketStepper extends ConsumerWidget {
     super.key,
     required this.product,
     required this.pack,
-    this.small = true,
+    this.place = AddPlace.row,
     this.onAdded,
   });
 
   final Product product;
   final GlobalKey<PackPictureState> pack;
-  final bool small;
+  final AddPlace place;
 
   /// After every pack that went in.
   final VoidCallback? onAdded;
@@ -221,12 +282,18 @@ class BasketStepper extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final cart = ref.read(cartProvider.notifier);
     final hold = ref.watch(holdProvider(product.id));
-    if (product.schedule.counterOnly && hold.now == 0) return _AtTheShop(product);
-    if (hold.now == 0 && !product.inStock) return TellMe(product: product);
+    if (hold.now == 0 && product.schedule.counterOnly) {
+      // A card says it on its picture.
+      return place == AddPlace.card ? const SizedBox.shrink() : _AtTheShop(product, place);
+    }
+    if (hold.now == 0 && !product.inStock) return TellMe(product: product, place: place);
+    final small = place != AddPlace.page;
     return QuantityStepper(
       value: hold.now,
       max: hold.most,
       small: small,
+      round: small,
+      prominent: true,
       name: product.name,
       onChanged: (wanted) {
         if (cart.setQty(product, wanted) <= hold.now) return;
@@ -241,14 +308,16 @@ class BasketStepper extends ConsumerWidget {
 
 /// Stands where the button would be on what is only handed over in the shop. A tap says why.
 class _AtTheShop extends StatelessWidget {
-  const _AtTheShop(this.product);
+  const _AtTheShop(this.product, this.place);
 
   final Product product;
+  final AddPlace place;
 
   @override
   Widget build(BuildContext context) => _InsteadOfAdd(
-    words: 'In the shop',
-    label: 'Only in the shop',
+    words: 'Store only',
+    label: 'Only sold in the store',
+    place: place,
     ink: context.pal.muted,
     color: context.pal.sunken,
     onTap: () => Toast.show(context, product.limitBeside(const [])),
@@ -257,37 +326,46 @@ class _AtTheShop extends StatelessWidget {
 
 /// For what is out of stock: saves it, and the home page shows it first when it is back.
 class TellMe extends ConsumerWidget {
-  const TellMe({super.key, required this.product});
+  const TellMe({super.key, required this.product, this.place = AddPlace.row});
 
   final Product product;
+  final AddPlace place;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final pal = context.pal;
     final saved = ref.watch(isSavedProvider(product.id));
     return _InsteadOfAdd(
-      icon: saved ? Icons.check_rounded : Icons.notifications_none_rounded,
-      words: saved ? 'Saved' : 'Tell me',
+      // In a row the words need the room beside the price.
+      icon: saved
+          ? Icons.check_rounded
+          : place == AddPlace.row
+          ? null
+          : Icons.notifications_active_rounded,
+      words: saved ? 'Saved' : 'Notify me',
       label: saved
-          ? '${product.name} is saved. Tap to stop watching it'
-          : 'Tell me when ${product.name} is back',
+          ? '${product.name} is saved. Tap to remove it'
+          : 'Notify me when ${product.name} is back in stock',
+      place: place,
       ink: saved ? pal.muted : pal.onSoft,
       color: saved ? pal.sunken : pal.soft,
       onTap: () => attempt(
         context,
         () => ref.read(apiProvider).toggleFavourite(product.id),
-        done: saved ? null : 'Saved. Your home page shows it as soon as it is back.',
+        done: saved ? null : 'Saved. You will see it on the home page when it is back',
       ),
     );
   }
 }
 
-/// As large as the closed stepper whose place it takes.
+/// Takes the place of the stepper and has its height: on a card a circle with the [icon], in a row a
+/// capsule around the [words], and on a page one at least as wide as the stepper.
 class _InsteadOfAdd extends StatelessWidget {
   const _InsteadOfAdd({
     this.icon,
     required this.words,
     required this.label,
+    required this.place,
     required this.ink,
     required this.color,
     required this.onTap,
@@ -296,36 +374,42 @@ class _InsteadOfAdd extends StatelessWidget {
   final IconData? icon;
   final String words;
   final String label;
+  final AddPlace place;
   final Color ink, color;
   final VoidCallback onTap;
 
   @override
-  Widget build(BuildContext context) => SizedBox.fromSize(
-    size: QuantityStepper.sizeOf(small: true),
-    child: Pressable(
-      shape: const StadiumBorder(),
-      label: label,
-      onTap: onTap,
-      child: Center(
-        child: AnimatedContainer(
-          duration: Motion.quick,
-          height: 40,
-          alignment: Alignment.center,
-          decoration: ShapeDecoration(shape: const StadiumBorder(), color: color),
-          child: MediaQuery.withClampedTextScaling(
-            maxScaleFactor: 1.25,
-            child: Swap(
-              child: Padding(
-                key: ValueKey(words),
-                padding: const EdgeInsets.symmetric(horizontal: 10),
-                child: FittedBox(
-                  fit: BoxFit.scaleDown,
+  Widget build(BuildContext context) {
+    final small = place != AddPlace.page, circle = place == AddPlace.card;
+    final box = QuantityStepper.sizeOf(small: small, round: small);
+    return SizedBox(
+      height: box.height,
+      width: circle ? box.height : null,
+      child: Pressable(
+        shape: circle ? const CircleBorder() : const StadiumBorder(),
+        label: label,
+        onTap: onTap,
+        child: Center(
+          widthFactor: 1,
+          child: AnimatedContainer(
+            duration: Motion.quick,
+            height: small ? 40 : box.height,
+            width: circle ? 40 : null,
+            constraints: circle ? null : BoxConstraints(minWidth: box.width),
+            padding: circle ? null : EdgeInsets.symmetric(horizontal: small ? 12 : 16),
+            decoration: ShapeDecoration(shape: const StadiumBorder(), color: color),
+            child: MediaQuery.withClampedTextScaling(
+              maxScaleFactor: 1.25,
+              child: Center(
+                widthFactor: 1,
+                child: Swap(
                   child: Row(
+                    key: ValueKey(words),
                     mainAxisSize: MainAxisSize.min,
                     spacing: 5,
                     children: [
-                      if (icon != null) Icon(icon, size: 18, color: ink),
-                      Text(words, style: context.text.titleSmall!.copyWith(color: ink)),
+                      if (icon != null) Icon(icon, size: circle ? 20 : 18, color: ink),
+                      if (!circle) Text(words, style: context.text.titleSmall!.copyWith(color: ink)),
                     ],
                   ),
                 ),
@@ -334,6 +418,6 @@ class _InsteadOfAdd extends StatelessWidget {
           ),
         ),
       ),
-    ),
-  );
+    );
+  }
 }

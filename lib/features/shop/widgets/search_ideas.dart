@@ -6,16 +6,17 @@ import '../../common/capsule_face.dart';
 import '../../common/shelf.dart';
 import '../kept.dart';
 import 'glide.dart';
+import 'needs.dart';
 import 'shop_page.dart';
 
-/// Take turns in the empty search box.
-const _examples = ['paracetamol', 'cough syrup', 'vitamin C', 'bandages', 'ORS'];
+/// Take turns in the empty search box. All of them are short, so that they fit with large letters.
+const _examples = ['fever', 'ORS', 'cough', 'acidity', 'zinc'];
 
-/// What the empty search box says, on its own page and on the home page. It has to fit the
-/// narrowest box there is, the one that has risen into the bar of the home page.
+/// What the empty search box says, on its own page and on the home page. It has to fit the narrower
+/// of the two, the one with an arrow beside it.
 ({String hint, List<String> examples}) searchWords(BuildContext context) {
   final width = MediaQuery.sizeOf(context).width;
-  final bar = width - pageInset(width) - ShopBar.side(width) - 2 * ShopBar.button - 4;
+  final bar = width - pageInset(width) - ShopBar.side(width) - ShopBar.button - 4;
   final room = bar - ShopBar.pillEnds(context);
   bool fits(String words) {
     final line = TextPainter(
@@ -28,23 +29,25 @@ const _examples = ['paracetamol', 'cough syrup', 'vitamin C', 'bandages', 'ORS']
     return wide <= room;
   }
 
-  if (_examples.every((words) => fits('Find $words'))) return (hint: 'Find', examples: _examples);
-  if (_examples.every(fits)) return (hint: '', examples: _examples);
-  return (hint: fits('Search') ? 'Search' : 'Find', examples: const []);
+  if (_examples.every((words) => fits('Search $words'))) {
+    return (hint: 'Search', examples: _examples);
+  }
+  return _examples.every(fits)
+      ? (hint: '', examples: _examples)
+      : (hint: 'Search', examples: const []);
 }
 
-/// Words people come in with. Those that would find nothing are left out.
+/// Words people come in with, in an order that fills the rows. Those that would find nothing are
+/// left out.
 const _needs = [
   ('Fever', Icons.thermostat_rounded),
   ('Cough', Icons.air_rounded),
-  ('Cold', Icons.ac_unit_rounded),
   ('Headache', Icons.bolt_rounded),
+  ('Cold', Icons.ac_unit_rounded),
   ('Acidity', Icons.local_fire_department_rounded),
-  ('First aid', Icons.medical_services_rounded),
-  ('Loose motion', Icons.water_drop_rounded),
   ('Sore throat', Icons.mic_rounded),
-  ('Dehydration', Icons.local_drink_rounded),
-  ('Diabetes', Icons.bloodtype_rounded),
+  ('Loose motion', Icons.water_drop_rounded),
+  ('First aid', Icons.medical_services_rounded),
 ];
 
 /// What this person searched for before, and what most people come in for.
@@ -74,7 +77,7 @@ class SearchIdeas extends ConsumerWidget {
                     key: const ValueKey('recent'),
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      SectionTitle('Searched before', action: 'Clear', onAction: keeper.clear),
+                      SectionTitle('Recent searches', action: 'Clear', onAction: keeper.clear),
                       Stretch(
                         alignment: Alignment.topLeft,
                         child: SizedBox(
@@ -99,7 +102,7 @@ class SearchIdeas extends ConsumerWidget {
                     ],
                   ),
           ),
-          const SectionTitle('What is it for?'),
+          const SectionTitle('Popular searches'),
           const SizedBox(height: Gap.s),
           Wrap(
             spacing: Gap.s,
@@ -111,6 +114,8 @@ class SearchIdeas extends ConsumerWidget {
                 ),
             ],
           ),
+          const SizedBox(height: Gap.l),
+          const Arrive(index: 6, child: ShopByNeed(all: true)),
         ],
       ),
     );

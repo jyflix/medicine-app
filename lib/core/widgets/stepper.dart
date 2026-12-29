@@ -65,8 +65,10 @@ class QuantityStepper extends StatefulWidget {
   /// What is being counted, for screen readers: "Add Paracetamol 650".
   final String? name;
 
-  /// The room it takes, the same in every state unless it is [round].
-  static Size sizeOf({bool small = false}) => small ? const Size(104, 48) : const Size(132, 48);
+  /// The room it takes, the same in every state unless it is [round]. That one stands beside a price
+  /// on a narrow card, so a small one opens no wider than two fingers and a number need.
+  static Size sizeOf({bool small = false, bool round = false}) =>
+      Size(!small ? 132 : (round ? 96 : 104), 48);
 
   @override
   State<QuantityStepper> createState() => _QuantityStepperState();
@@ -174,8 +176,12 @@ class _QuantityStepperState extends State<QuantityStepper> with TickerProviderSt
     final pal = context.pal;
     final small = widget.small;
     final on = widget.enabled && (widget.max > 0 || widget.onFull != null);
-    final box = QuantityStepper.sizeOf(small: small);
+    final box = QuantityStepper.sizeOf(small: small, round: widget.round);
     final height = small ? 40.0 : 48.0;
+    // The number between the halves can have two digits.
+    final half = math.min(height * 0.9, (box.width - 32) / 2);
+    // A small one looks smaller than the room that a finger can hit.
+    final rim = (box.height - height) / 2;
     final name = widget.name;
     final (closed, ink) = widget.prominent ? (pal.primary, pal.onPrimary) : (pal.soft, pal.onSoft);
 
@@ -196,7 +202,7 @@ class _QuantityStepperState extends State<QuantityStepper> with TickerProviderSt
     Widget zone(int way, String label, {bool enabled = true}) => _Zone(
       label: name == null ? label : '$label $name',
       enabled: on && enabled,
-      ringInset: (box.height - height) / 2,
+      ring: EdgeInsets.symmetric(vertical: rim, horizontal: widget.round && !_isOpen ? rim : 0),
       patience: _patience,
       onPress: (down) => _press(down ? way : 0),
       onTap: on ? () => _tap(way) : null,
@@ -207,7 +213,7 @@ class _QuantityStepperState extends State<QuantityStepper> with TickerProviderSt
     return RepaintBoundary(
       child: _Room(
         size: box,
-        closed: widget.round ? height : box.width,
+        closed: widget.round ? box.height : box.width,
         open: _open,
         child: Stack(
           children: [
@@ -223,17 +229,23 @@ class _QuantityStepperState extends State<QuantityStepper> with TickerProviderSt
                       animation: Listenable.merge([_open, _shake]),
                       builder: (context, child) => Transform.translate(
                         offset: Offset(_sway(_shake.value), 0),
-                        child: CustomPaint(
-                          foregroundPainter: _HalvesPainter(
-                            open: _open.value,
-                            press: press,
-                            full: full.clamp(0, 1),
-                            on: on,
-                            closed: closed,
-                            pal: pal,
-                            word: _word!,
+                        child: Padding(
+                          padding: EdgeInsets.symmetric(
+                            horizontal: widget.round ? rim * (1 - _open.value).clamp(0, 1) : 0,
                           ),
-                          child: child,
+                          child: CustomPaint(
+                            foregroundPainter: _HalvesPainter(
+                              open: _open.value,
+                              press: press,
+                              full: full.clamp(0, 1),
+                              on: on,
+                              closed: closed,
+                              end: half,
+                              pal: pal,
+                              word: _word!,
+                            ),
+                            child: child,
+                          ),
                         ),
                       ),
                       child: child,
@@ -242,7 +254,7 @@ class _QuantityStepperState extends State<QuantityStepper> with TickerProviderSt
                   ),
                   child: Center(
                     child: OverflowBox(
-                      maxWidth: box.width - _HalvesPainter.endOf(height) * 2 - 4,
+                      maxWidth: box.width - half * 2 - 4,
                       child: Center(
                         child: Semantics(
                           liveRegion: true,
@@ -315,7 +327,7 @@ class _Zone extends StatefulWidget {
   const _Zone({
     required this.label,
     required this.enabled,
-    required this.ringInset,
+    required this.ring,
     required this.patience,
     required this.onPress,
     required this.onTap,
@@ -325,7 +337,9 @@ class _Zone extends StatefulWidget {
 
   final String label;
   final bool enabled;
-  final double ringInset;
+
+  /// From the edge of what can be hit to the ring around what is seen.
+  final EdgeInsets ring;
   final Duration patience;
   final ValueChanged<bool> onPress;
   final VoidCallback? onTap;
@@ -385,7 +399,7 @@ class _ZoneState extends State<_Zone> {
                 },
           child: _focused
               ? Padding(
-                  padding: EdgeInsets.symmetric(vertical: widget.ringInset),
+                  padding: widget.ring,
                   child: DecoratedBox(
                     decoration: ShapeDecoration(
                       shape: StadiumBorder(
@@ -409,6 +423,7 @@ class _HalvesPainter extends CustomPainter {
     required this.full,
     required this.on,
     required this.closed,
+    required this.end,
     required this.pal,
     required this.word,
   });
@@ -425,13 +440,13 @@ class _HalvesPainter extends CustomPainter {
 
   /// The colour of the capsule while it is whole.
   final Color closed;
+
+  /// Width of a half when open.
+  final double end;
   final Pal pal;
   final TextPainter word;
 
   static const meet = 0.34;
-
-  /// Width of a half when open.
-  static double endOf(double height) => height * 0.9;
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -446,7 +461,7 @@ class _HalvesPainter extends CustomPainter {
     final grip = w * 0.41;
     final half = open < meet
         ? lerpDouble(w / 2, grip, squeeze)!
-        : lerpDouble(grip, endOf(h), apart)!;
+        : lerpDouble(grip, end, apart)!;
     final edge = open < meet ? w / 2 - half : lerpDouble(w / 2 - grip, 0, apart)!;
     final more = math.max(press, 0.0), less = math.max(-press, 0.0);
 
@@ -483,7 +498,8 @@ class _HalvesPainter extends CustomPainter {
       );
     }
 
-    final arm = h * 0.125;
+    // Alone in its circle the plus is larger than beside the word.
+    final arm = h * (word.width == 0 ? lerpDouble(0.125, 0.18, shut)! : 0.125);
     final space = word.width == 0 ? 0.0 : 7.0;
     final group = word.width + space + arm * 2;
     final start = (w - group) / 2;
@@ -513,7 +529,8 @@ class _HalvesPainter extends CustomPainter {
     final dip = press * 1.6;
     final shape = box.deflate(dip);
     final cap = Radius.circular(shape.height / 2);
-    final lip = Radius.circular(math.min(gap * 0.5, 6));
+    // While they touch, rounding can leave a gap of a hair less than nothing.
+    final lip = Radius.circular((gap * 0.5).clamp(0, 6));
     // Overlap by a hair while they touch, so no light shows through the seam.
     final seam = gap <= 0 ? 0.4 : 0.0;
     canvas.drawRRect(
@@ -545,7 +562,7 @@ class _HalvesPainter extends CustomPainter {
       at + reach,
       Paint()
         ..color = color
-        ..strokeWidth = h * 0.052
+        ..strokeWidth = math.max(h * 0.052, arm * 0.34)
         ..strokeCap = StrokeCap.round,
     );
   }

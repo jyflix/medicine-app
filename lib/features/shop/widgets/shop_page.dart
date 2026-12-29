@@ -51,9 +51,10 @@ abstract final class ShopBar {
   static double pill(BuildContext context) =>
       30 + MediaQuery.textScalerOf(context).scale(context.text.bodyLarge!.fontSize!) * 1.42;
 
-  /// What stands beside the words in it: the magnifying glass and the space at both ends.
+  /// What stands beside the words in it: the magnifying glass, the room for the cross that clears
+  /// it, and the space at both ends.
   static double pillEnds(BuildContext context) =>
-      52 + MediaQuery.textScalerOf(context).clamp(maxScaleFactor: 1.45).scale(24);
+      86 + MediaQuery.textScalerOf(context).clamp(maxScaleFactor: 1.45).scale(24);
 
   /// What the bar looks like behind its contents. A fine line appears once something is
   /// scrolled under it, at [t] 1.

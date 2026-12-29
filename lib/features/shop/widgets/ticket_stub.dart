@@ -69,7 +69,7 @@ class TicketStub extends StatelessWidget {
     },
     child: Pressable(
       onTap: onUse,
-      label: quiet ? null : 'Use $code',
+      label: quiet ? null : 'Apply $code',
       depth: 0.96,
       child: StubFace(code, edge: edge, quiet: quiet),
     ),
@@ -83,7 +83,7 @@ class StubFace extends StatelessWidget {
   final String code;
   final TicketEdge edge;
 
-  /// Grey, and without the word "Use".
+  /// Grey, and without the word "Apply".
   final bool quiet;
 
   @override
@@ -103,7 +103,7 @@ class StubFace extends StatelessWidget {
               child: Column(
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  if (!quiet) Text('Use', style: context.text.headlineSmall!.copyWith(color: ink)),
+                  if (!quiet) Text('Apply', style: context.text.titleMedium!.copyWith(color: ink)),
                   Text(
                     code,
                     style: numberStyle(
@@ -132,7 +132,7 @@ class _InBasket extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Pressable(
     onTap: onTakeOut,
-    label: '$code is in your basket. Take it out',
+    label: '$code is applied. Remove it',
     child: Center(
       child: Padding(
         padding: const EdgeInsets.symmetric(horizontal: 6),
@@ -149,7 +149,7 @@ class _InBasket extends StatelessWidget {
               ),
               const SizedBox(height: 3),
               Text(
-                'Take out',
+                'Remove',
                 style: context.text.labelMedium!.copyWith(color: context.pal.primaryText),
               ),
             ],

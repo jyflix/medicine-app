@@ -7,7 +7,7 @@ import 'package:pharmacy_core/pharmacy_core.dart';
 
 import '../../core/format.dart';
 import '../../core/kit.dart';
-import '../common/ask.dart';
+import '../common/ask.dart' show askPharmacist;
 import '../common/shelf.dart';
 import 'kept.dart';
 import 'widgets/search_ideas.dart';
@@ -41,6 +41,13 @@ class _SearchScreenState extends ConsumerState<SearchScreen> with SingleTickerPr
   /// Whether there is something to look for yet. "Medicine for" is only the beginning.
   static bool _asksFor(String query) =>
       query.isNotEmpty && (wordsLookedFor(query).isNotEmpty || helpFor(query) != null);
+
+  /// Another link into the search may be followed while the page is open.
+  @override
+  void didUpdateWidget(SearchScreen old) {
+    super.didUpdateWidget(old);
+    if (widget.query != old.query) _type(widget.query);
+  }
 
   @override
   void dispose() {
@@ -157,8 +164,8 @@ class _SearchScreenState extends ConsumerState<SearchScreen> with SingleTickerPr
             child: SliverToBoxAdapter(
               child: EmptyState(
                 art: const Spot(SpotKind.search),
-                title: 'Nothing here under “$_query”',
-                body: 'The pharmacist may know it by another name, or can get it for you.',
+                title: 'No results for “$_query”',
+                body: 'The pharmacist can find it or order it for you.',
                 action: 'Ask the pharmacist',
                 onAction: _ask,
               ),
@@ -185,7 +192,7 @@ class _SearchScreenState extends ConsumerState<SearchScreen> with SingleTickerPr
               padding: EdgeInsets.symmetric(horizontal: side),
               child: Row(
                 children: [
-                  // "For a child" shows only where it tells some from others, and then it comes
+                  // "For children" shows only where it tells some from others, and then it comes
                   // first.
                   Stretch(
                     alignment: Alignment.centerLeft,
@@ -200,15 +207,15 @@ class _SearchScreenState extends ConsumerState<SearchScreen> with SingleTickerPr
                 ],
               ),
             ),
-            Padding(
-              padding: EdgeInsets.fromLTRB(side, Gap.s, side, Gap.m),
-              child: ResultLine(shown, query: _query, onAsk: _ask),
-            ),
             for (final shelf in shelves.take(2))
               Padding(
-                padding: EdgeInsets.fromLTRB(side, 0, side, Gap.l),
+                padding: EdgeInsets.fromLTRB(side, Gap.m, side, 0),
                 child: _Shelf(shelf, onOpen: _keep),
               ),
+            Padding(
+              padding: EdgeInsets.fromLTRB(side, Gap.m, side, Gap.l),
+              child: ResultLine(shown, query: _query, onAsk: _ask),
+            ),
           ],
         ),
       ),
@@ -221,12 +228,12 @@ class _SearchScreenState extends ConsumerState<SearchScreen> with SingleTickerPr
         child: SliverToBoxAdapter(
           child: shown.isEmpty && found.isNotEmpty
               ? EmptyState(
-                  title: 'None of them fit',
+                  title: 'No matches',
                   body: 'The filters hide ${count(found.length, 'product')}.',
-                  action: 'Show ${found.length == 1 ? 'it' : 'all ${found.length}'}',
+                  action: 'Clear filters',
                   onAction: () => setState(() => _only = const {}),
                 )
-              : AskLine('Not here? Ask the pharmacist', onTap: _ask),
+              : Center(child: AskCapsule(onTap: _ask)),
         ),
       ),
     ];
@@ -259,7 +266,7 @@ class _Shelf extends ConsumerWidget {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(category.name, style: context.text.titleMedium),
-                Text('See all ${count(size, 'product')}', style: context.text.bodySmall),
+                Text(count(size, 'product'), style: context.text.bodySmall),
               ],
             ),
           ),

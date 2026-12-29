@@ -54,10 +54,10 @@ class BasketCapsule extends StatelessWidget {
         clipper: const ShapeBorderClipper(shape: StadiumBorder()),
         child: LayoutBuilder(
           builder: (context, box) {
-            final scale = MediaQuery.textScalerOf(context).scale(10) / 10;
-            // With little room the total moves in with the words and an arrow is enough.
-            final tight = box.maxWidth < 330 || scale > 1.15;
-            final packs = box.maxWidth > 260 && scale < 1.4;
+            // On a narrow phone the total moves in with the words and an arrow is enough. Either
+            // way it stays like that with larger letters.
+            final tight = box.maxWidth < 330;
+            final packs = box.maxWidth > 260 && context.letters < 1.45;
             return CustomPaint(
               foregroundPainter: _ShinePainter(shine),
               child: Row(
@@ -112,7 +112,7 @@ class _Middle extends StatelessWidget {
     final free = !glance.toFree.isPositive;
     final units = RollingNumber(
       value: glance.units,
-      suffix: glance.units == 1 ? ' pack' : ' packs',
+      suffix: glance.units == 1 ? ' item' : ' items',
       style: big,
     );
     return Column(

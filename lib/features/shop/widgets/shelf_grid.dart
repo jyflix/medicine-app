@@ -9,8 +9,8 @@ import '../../../core/kit.dart';
 import 'glide.dart';
 import 'product_card.dart';
 
-/// Products in a grid that gains columns with the width, as a sliver. With very large text it turns
-/// into a list, because whole words do not fit on a card then.
+/// Products in a grid that gains columns with the width, as a sliver. With the very large letters
+/// of some phones it turns into a list, because whole words do not fit on a card then.
 class ShelfGrid extends StatelessWidget {
   const ShelfGrid({
     super.key,
@@ -35,7 +35,7 @@ class ShelfGrid extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    if (MediaQuery.textScalerOf(context).scale(10) > 13.5) {
+    if (context.letters > 1.42) {
       return ShelfList(
         products: [...products.take(least ?? products.length)],
         leaving: leaving,
@@ -97,7 +97,7 @@ class ShelfList extends StatelessWidget {
       products,
       leaving,
       (p) => Padding(
-        padding: const EdgeInsets.only(bottom: 20),
+        padding: const EdgeInsets.only(bottom: Gap.xl),
         child: ProductRow(product: p, query: query, corner: corner?.call(p), onUse: onUse),
       ),
     ),
@@ -137,8 +137,7 @@ class ShelfRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final scale = MediaQuery.textScalerOf(context).scale(10) / 10;
-    final width = 164 * scale.clamp(1.0, 1.5);
+    final width = 156 * context.letters.clamp(1.0, 1.5);
     return LayoutBuilder(
       builder: (context, box) => SizedBox(
         height: ProductCard.heightFor(context, width),

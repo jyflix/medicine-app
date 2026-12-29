@@ -175,7 +175,7 @@ class _Words extends StatelessWidget {
   Widget build(BuildContext context) => LayoutBuilder(
     builder: (context, box) {
       final type = _Type.of(context, box.maxWidth);
-      final scaler = type.titleScaler(promo.title);
+      final titles = type.titleScaler(promo.title), bodies = type.bodyScaler(promo.body);
       return Container(
         constraints: BoxConstraints(minHeight: box.maxWidth / 2.1),
         padding: _Type.pad,
@@ -190,24 +190,25 @@ class _Words extends StatelessWidget {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Container(
-                    width: type.evenWidth(promo.title, type.title, scaler, type.titleWidth),
+                    width: type.evenWidth(promo.title, type.title, titles, type.titleWidth),
                     constraints: BoxConstraints(minHeight: type.titleHeight),
                     alignment: Alignment.centerLeft,
                     child: Text(
                       promo.title,
                       maxLines: _Type.titleLines,
                       overflow: TextOverflow.ellipsis,
-                      textScaler: scaler,
+                      textScaler: titles,
                       style: type.title.copyWith(color: look.ink),
                     ),
                   ),
                   const SizedBox(height: 4),
                   SizedBox(
-                    width: type.evenWidth(promo.body, type.body, type.scaler, type.bodyWidth),
+                    width: type.evenWidth(promo.body, type.body, bodies, type.bodyWidth),
                     child: Text(
                       promo.body,
                       maxLines: type.bodyLines,
                       overflow: TextOverflow.ellipsis,
+                      textScaler: bodies,
                       style: type.body.copyWith(color: look.ink),
                     ),
                   ),
@@ -262,7 +263,7 @@ final class _Type {
   _Type.of(BuildContext context, double width)
     : scaler = MediaQuery.textScalerOf(context),
       direction = Directionality.of(context),
-      title = context.text.titleLarge!.copyWith(height: 1.2),
+      title = context.text.headlineSmall!.copyWith(height: 1.15),
       body = context.text.bodySmall!.copyWith(height: 1.3),
       cta = context.text.labelLarge!.copyWith(fontSize: 14) {
     large = isLarge(scaler);
@@ -278,8 +279,9 @@ final class _Type {
   final TextDirection direction;
   final TextStyle title, body, cta;
 
-  /// Big words take the whole width, with the picture small in the corner.
-  static bool isLarge(TextScaler scaler) => scaler.scale(1) > 1.2;
+  /// The very large words of some phones take the whole width, with the picture small in the
+  /// corner. With every size in the settings of the app a card looks the same.
+  static bool isLarge(TextScaler scaler) => scaler.scale(1) > 1.42;
   late final bool large;
   late final double titleWidth, bodyWidth;
 
@@ -288,13 +290,27 @@ final class _Type {
   int get bodyLines => large ? 7 : 5;
   TextScaler get ctaScaler => scaler.clamp(maxScaleFactor: 1.4);
 
-  /// Headings grow until their longest word fills the line.
-  TextScaler titleScaler(String text) {
-    final most = scaler.clamp(maxScaleFactor: 1.6);
-    final longest = _lay(text, title, most, null, (words) => words.minIntrinsicWidth);
-    return longest < titleWidth
-        ? most
-        : TextScaler.linear(most.scale(1) * (titleWidth - 1) / longest);
+  TextScaler titleScaler(String text) =>
+      _fitted(text, title, scaler.clamp(maxScaleFactor: 1.6), titleWidth);
+
+  TextScaler bodyScaler(String text) => _fitted(text, body, scaler, bodyWidth);
+
+  static const _least = 0.8;
+
+  /// Letters as large as [most], until the longest word fills [width]. Words that are only a little
+  /// too long for a single line give way too, so that with large letters they stay on it and clear
+  /// of the picture beside them.
+  TextScaler _fitted(String text, TextStyle style, TextScaler most, double width) {
+    final line = width - (large ? 0 : 10);
+    final whole = _lay(text, style, most, null, (words) => words.width);
+    if (whole <= line) return most;
+    final (needs, room) = whole * _least < line
+        ? (whole, line)
+        : (_lay(text, style, most, null, (words) => words.minIntrinsicWidth), width);
+    if (needs < room) return most;
+    // The space between the letters stays as it is.
+    final gaps = (style.letterSpacing ?? 0) * text.length, size = style.fontSize!;
+    return TextScaler.linear(most.scale(size) / size * (room - 1 - gaps) / (needs - gaps));
   }
 
   /// The narrowest [text] can be without taking another line. Its lines are then about as
@@ -326,7 +342,7 @@ final class _Type {
     return pad.vertical +
         math.max(titleHeight, heading) +
         4 +
-        tall(promo.body, body, scaler, bodyLines, bodyWidth) +
+        tall(promo.body, body, bodyScaler(promo.body), bodyLines, bodyWidth) +
         gap +
         math.max(17, tall(promo.cta, cta, ctaScaler, 1, double.infinity)) +
         ctaPad * 2;

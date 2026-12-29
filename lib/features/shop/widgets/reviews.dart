@@ -36,30 +36,30 @@ class Reviews extends ConsumerWidget {
           ),
           const SizedBox(height: Gap.s),
           Panel(
-            // The last review brings most of the room below it along.
-            padding: EdgeInsets.fromLTRB(18, 18, 18, all.isEmpty || mayWrite ? 18 : 4),
+            // The reviews bring their own room above and below them.
+            padding: EdgeInsets.fromLTRB(18, 18, 18, all.isEmpty || mayWrite ? 18 : 6),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 if (product.ratingCount > 0)
                   StarRating(value: product.rating, size: 22, count: product.ratingCount)
                 else
-                  Text('Nobody has reviewed it yet', style: context.text.bodyMedium),
-                if (all.isNotEmpty) const SizedBox(height: 14),
-                for (final r in all.take(_few)) ...[
-                  const Padding(padding: EdgeInsets.only(bottom: 14), child: Divider()),
+                  Text('No reviews yet', style: context.text.bodyMedium),
+                if (all.isNotEmpty) const SizedBox(height: Gap.m),
+                for (final (i, r) in all.take(_few).indexed) ...[
+                  if (i > 0) const Divider(),
                   ReviewLines(r),
                 ],
                 if (mayWrite) ...[
-                  SizedBox(height: all.isEmpty ? Gap.l : 2),
+                  SizedBox(height: all.isEmpty ? Gap.l : Gap.s),
                   CapsuleButton(
-                    label: mine == null ? 'Write a review' : 'Change your review',
-                    icon: Icons.edit_rounded,
+                    label: mine == null ? 'Rate this product' : 'Edit your review',
+                    icon: mine == null ? Icons.star_rounded : Icons.edit_rounded,
                     tone: ButtonTone.soft,
                     small: true,
                     onPressed: () => showAppSheet<void>(
                       context,
-                      title: mine == null ? 'How was it?' : 'Your review',
+                      title: mine == null ? 'Rate this product' : 'Your review',
                       builder: (_) => _Form(product, mine: mine),
                     ).ignore(),
                   ),
@@ -88,7 +88,7 @@ class _FormState extends ConsumerState<_Form> {
   late int _stars = widget.mine?.stars ?? 0;
   late final _text = TextEditingController(text: widget.mine?.text);
 
-  static const _words = ['Tap a star', 'Not good', 'Could be better', 'Fine', 'Good', 'Very good'];
+  static const _words = ['Tap a star', 'Poor', 'Fair', 'Good', 'Very good', 'Excellent'];
 
   @override
   void dispose() {
@@ -102,7 +102,7 @@ class _FormState extends ConsumerState<_Form> {
         .reviewProduct(widget.product.id, stars: _stars, text: _text.text.trim());
     if (!mounted) return;
     popIfOnTop(context);
-    Toast.show(context, 'Thank you for your review');
+    Toast.show(context, 'Review posted');
   }
 
   @override
@@ -127,16 +127,16 @@ class _FormState extends ConsumerState<_Form> {
         const SizedBox(height: Gap.l),
         AppField(
           controller: _text,
-          label: 'What should others know?',
-          hint: 'The pack, the expiry date, how fast it came',
-          helper: me == null ? null : 'Shown with the name ${publicName(me.name)}',
+          label: 'Review (optional)',
+          hint: 'Packing, expiry date, quality',
+          helper: me == null ? null : 'Posted as ${publicName(me.name)}',
           capitalization: TextCapitalization.sentences,
           maxLines: 4,
           maxLength: 500,
         ),
         const SizedBox(height: Gap.xl),
         CapsuleButton(
-          label: widget.mine == null ? 'Send review' : 'Save changes',
+          label: widget.mine == null ? 'Post review' : 'Save changes',
           onPressed: _stars == 0 ? null : _send,
         ),
       ],

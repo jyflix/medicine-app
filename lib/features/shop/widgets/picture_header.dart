@@ -3,6 +3,7 @@ import 'dart:ui' show lerpDouble;
 import 'package:material_ui/material_ui.dart';
 
 import '../../../core/kit.dart';
+import 'shelf_parts.dart' show nameScaler;
 import 'shop_page.dart';
 
 /// A header in the colour of what the page is about. As the page scrolls, its picture
@@ -30,8 +31,7 @@ class PictureHeader extends StatelessWidget {
   /// Where [picture] stands then: from the left edge of the page and the bottom of the bar.
   final Rect rest;
 
-  /// Gets true once it is small and in the bar, where fine print on it is only a speck.
-  final Widget Function(bool inBar) picture;
+  final Widget picture;
 
   /// Stands at the bottom left and makes way first.
   final Widget? words;
@@ -49,6 +49,7 @@ class PictureHeader extends StatelessWidget {
     final inset = pageInset(width), side = ShopBar.side(width);
     final from = rest.center.translate(0, top + ShopBar.height);
     final to = Offset(side + ShopBar.button + 2 + _small / 2, top + ShopBar.height / 2);
+    final left = to.dx + _small / 2 + 10, right = side + actions.length * ShopBar.button + 6;
     return SliverPersistentHeader(
       pinned: true,
       delegate: ShrinkingHeader(
@@ -80,12 +81,12 @@ class PictureHeader extends StatelessWidget {
                   rect: Rect.fromCenter(center: at, width: rest.width, height: rest.height),
                   child: Transform.scale(
                     scale: lerpDouble(1, _small / rest.width, t),
-                    child: picture(named > 0),
+                    child: picture,
                   ),
                 ),
                 Positioned(
-                  left: to.dx + _small / 2 + 10,
-                  right: side + actions.length * ShopBar.button + 6,
+                  left: left,
+                  right: right,
                   top: top,
                   height: ShopBar.height,
                   child: Opacity(
@@ -94,14 +95,18 @@ class PictureHeader extends StatelessWidget {
                       offset: Offset(0, 12 * (1 - named)),
                       child: Align(
                         alignment: Alignment.centerLeft,
-                        child: MediaQuery.withClampedTextScaling(
-                          maxScaleFactor: 1.4,
-                          child: Text(
+                        child: Text(
+                          title,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          textScaler: nameScaler(
+                            context,
                             title,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: context.text.titleLarge,
+                            style: context.text.titleLarge!,
+                            room: width - left - right,
+                            most: 1.4,
                           ),
+                          style: context.text.titleLarge,
                         ),
                       ),
                     ),

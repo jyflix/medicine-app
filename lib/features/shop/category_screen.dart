@@ -63,9 +63,9 @@ class _CategoryScreenState extends ConsumerState<CategoryScreen> {
       return AppPage(
         children: [
           EmptyState(
-            title: 'This shelf is no longer here',
-            body: 'Its products may have moved to another one.',
-            action: 'Search the shop',
+            title: 'Category not\u00a0found',
+            body: 'Its products may have moved.',
+            action: 'Search products',
             onAction: () => context.pushReplacement(Paths.search),
           ),
         ],
@@ -111,15 +111,15 @@ class _CategoryScreenState extends ConsumerState<CategoryScreen> {
               child: all.isEmpty
                   ? EmptyState(
                       art: const Spot(SpotKind.stock),
-                      title: 'Nothing on this shelf yet',
-                      body: 'Search the whole shop, or come back in a few days.',
-                      action: 'Search the shop',
+                      title: 'No products yet',
+                      body: 'New products show up here.',
+                      action: 'Search products',
                       onAction: () => context.push<void>(Paths.search).ignore(),
                     )
                   : EmptyState(
-                      title: 'None of them fit',
+                      title: 'No matches',
                       body: 'The filters hide ${count(all.length, 'product')}.',
-                      action: 'Show all ${all.length}',
+                      action: 'Clear filters',
                       onAction: () => setState(() => _only = const {}),
                     ),
             ),
@@ -139,10 +139,10 @@ class _Header extends StatelessWidget {
   Widget build(BuildContext context) {
     final width = MediaQuery.sizeOf(context).width;
     final inset = pageInset(width);
-    final art = width < 360 ? 116.0 : 144.0;
+    final art = (width * 0.37).clamp(112.0, 144.0);
     final beside = width - 2 * inset - art - Gap.s;
     final style = context.text.displaySmall!;
-    final scaler = wholeWords(context, category.name, style: style, room: beside);
+    final scaler = _asUsual(context, category.name, style: style, room: beside);
     final name = TextPainter(
       text: TextSpan(text: category.name, style: style),
       textScaler: scaler,
@@ -157,7 +157,7 @@ class _Header extends StatelessWidget {
       title: category.name,
       room: room,
       rest: Rect.fromLTWH(width - inset - art + 4, (room - art) / 2 - 8, art, art),
-      picture: (_) => Arrive(
+      picture: Arrive(
         from: const Offset(36, 0),
         child: CategoryArt(category.art, tint: Color(category.tint), size: art, well: false),
       ),
@@ -184,6 +184,33 @@ class _Header extends StatelessWidget {
         ),
       ),
     );
+  }
+
+  /// The reader's text size for the [name], held back where it would take more lines than usual.
+  static TextScaler _asUsual(
+    BuildContext context,
+    String name, {
+    required TextStyle style,
+    required double room,
+  }) {
+    int lines(double factor) {
+      final painter = TextPainter(
+        text: TextSpan(text: name, style: style),
+        textScaler: TextScaler.linear(factor),
+        textDirection: TextDirection.ltr,
+      )..layout(maxWidth: room);
+      final count = painter.computeLineMetrics().length;
+      painter.dispose();
+      return count;
+    }
+
+    final size = style.fontSize!;
+    var factor = wholeWords(context, name, style: style, room: room).scale(size) / size;
+    final usual = lines(1);
+    while (factor > 1 && lines(factor) > usual) {
+      factor = math.max(1, factor - 0.02);
+    }
+    return TextScaler.linear(factor);
   }
 }
 

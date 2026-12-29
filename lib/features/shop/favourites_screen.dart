@@ -6,7 +6,6 @@ import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:pharmacy_core/pharmacy_core.dart';
 
-import '../../core/format.dart';
 import '../../core/kit.dart';
 import '../../core/state/reads.dart';
 import '../common/shelf.dart';
@@ -62,7 +61,6 @@ class _FavouritesScreenState extends ConsumerState<FavouritesScreen> {
     return ShopFrame(
       child: AppPage(
         title: 'Saved items',
-        subtitle: saved.isEmpty ? null : count(saved.length, 'product'),
         slivers: [
           PageSliver(
             top: Gap.m,
@@ -78,9 +76,9 @@ class _FavouritesScreenState extends ConsumerState<FavouritesScreen> {
               child: Arrive(
                 child: EmptyState(
                   art: const Spot(SpotKind.favourites),
-                  title: 'Nothing saved yet',
-                  body: 'Tap the heart on a product and it waits for you here.',
-                  action: 'Find something',
+                  title: 'No saved items',
+                  body: 'Tap the heart on a product to save it.',
+                  action: 'Search products',
                   onAction: () => context.push<void>(Paths.search).ignore(),
                 ),
               ),

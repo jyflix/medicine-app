@@ -1,9 +1,11 @@
 import 'dart:math' as math;
 
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:pharmacy_core/pharmacy_core.dart';
 
 import '../../../core/kit.dart';
+import '../../common/layout.dart' show paired;
 import '../../common/shelf.dart';
 import '../match.dart';
 import 'shelf_parts.dart';
@@ -19,22 +21,34 @@ class ProductCard extends StatefulWidget {
 
   static const double _gap = 10;
 
-  /// With little room the price gets a line of its own above the stepper.
-  static bool _isNarrow(BuildContext context, double width) => width - 108 < 56 * context.letters;
-
   /// The height every card of this [width] needs, whatever is on it.
-  static double heightFor(BuildContext context, double width) {
+  static double heightFor(BuildContext context, double width) =>
+      width + _gap + _wordsHeight(context) + _footHeight(context);
+
+  /// Two lines of name and one of pack. A short name leaves its second line to the maker, where
+  /// that tells two products apart.
+  static double _wordsHeight(BuildContext context) {
+    final name = context.text.titleSmall!, pack = _packStyle(context);
     final text = MediaQuery.textScalerOf(context);
-    final price = PriceTag.heightOf(context);
-    return width +
-        _gap +
-        _wordsHeight(text) +
-        (_isNarrow(context, width) ? 6 + price.line + 48 : 4 + math.max(48, price.stacked));
+    return text.scale(name.fontSize!) * name.height! * 2 +
+        text.scale(pack.fontSize!) * pack.height! +
+        4;
   }
 
-  /// Two lines of name and one of pack. A short name leaves room for the maker, which is
-  /// what tells the same medicine from two companies apart.
-  static double _wordsHeight(TextScaler text) => text.scale(14) * (1.3 * 2 + 1.42) + 5;
+  static double _footHeight(BuildContext context) => math.max(48, PriceTag.heightOf(context) + 6);
+
+  static TextStyle _packStyle(BuildContext context) =>
+      context.text.bodySmall!.copyWith(fontSize: 13);
+
+  /// What the picture says at its foot: that only the store hands it over, or how much is off. That
+  /// only for a price worth calling an offer, as nearly everything costs a little less than what is
+  /// printed on it.
+  static Widget? _note(BuildContext context, Product p) {
+    final pal = context.pal;
+    if (p.schedule.counterOnly) return Tag('Store only', color: pal.surface, ink: pal.ink);
+    if (!p.inStock || !p.mayPromote || p.offPercent < kOfferPercent) return null;
+    return Tag('${p.offPercent}% off', color: pal.accent, ink: pal.onAccent);
+  }
 
   @override
   State<ProductCard> createState() => _ProductCardState();
@@ -47,105 +61,118 @@ class _ProductCardState extends State<ProductCard> {
   Widget build(BuildContext context) {
     final p = widget.product;
     return LayoutBuilder(
-      builder: (context, box) {
-        final narrow = ProductCard._isNarrow(context, box.maxWidth);
-        return Stack(
-          children: [
-            Positioned.fill(
-              child: Pressable(
-                onTap: () => _pack.currentState?.open(),
-                label: spokenProduct(p),
-                depth: 0.975,
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Stack(
-                      children: [
-                        PackPicture(key: _pack, product: p, size: box.maxWidth),
-                        if (p.inStock && p.offPercent > 0 && p.mayPromote)
-                          Positioned(
-                            left: 8,
-                            bottom: 8,
-                            child: StaysHere(on: _pack, child: _Off(p.offPercent)),
+      builder: (context, box) => Stack(
+        children: [
+          Positioned.fill(
+            child: Pressable(
+              onTap: () => _pack.currentState?.open(),
+              label: spokenProduct(p),
+              depth: 0.975,
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Stack(
+                    children: [
+                      PackPicture(key: _pack, product: p, size: box.maxWidth),
+                      if (ProductCard._note(context, p) case final note?)
+                        Positioned(
+                          left: 8,
+                          bottom: 8,
+                          child: StaysHere(
+                            on: _pack,
+                            child: MediaQuery.withClampedTextScaling(
+                              maxScaleFactor: 1.3,
+                              child: note,
+                            ),
                           ),
-                      ],
-                    ),
-                    const SizedBox(height: ProductCard._gap),
-                    SizedBox(
-                      height: ProductCard._wordsHeight(MediaQuery.textScalerOf(context)),
-                      child: ClipRect(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(
+                        ),
+                    ],
+                  ),
+                  const SizedBox(height: ProductCard._gap),
+                  SizedBox(
+                    height: ProductCard._wordsHeight(context),
+                    child: ClipRect(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            p.name,
+                            maxLines: 2,
+                            overflow: TextOverflow.ellipsis,
+                            textScaler: nameScaler(
+                              context,
                               p.name,
-                              maxLines: 2,
-                              overflow: TextOverflow.ellipsis,
-                              style: context.text.titleSmall,
+                              style: context.text.titleSmall!,
+                              room: box.maxWidth,
                             ),
-                            const SizedBox(height: 2),
-                            // Shows as many whole lines as the name has left.
-                            Expanded(
-                              child: Text('${p.pack}\n${p.maker}', style: context.text.bodySmall),
+                            style: context.text.titleSmall,
+                          ),
+                          const SizedBox(height: 1),
+                          // Shows as many whole lines as the name has left.
+                          Expanded(
+                            child: PackWords(
+                              p,
+                              style: ProductCard._packStyle(context),
+                              room: box.maxWidth,
+                              lines: 2,
                             ),
-                          ],
-                        ),
+                          ),
+                        ],
                       ),
                     ),
-                    if (narrow) ...[
-                      const SizedBox(height: 6),
-                      PriceTag(p, inline: true),
-                    ] else
-                      Expanded(
-                        child: Align(
-                          alignment: Alignment.bottomLeft,
-                          child: SizedBox(
-                            height: math.max(48, PriceTag.heightOf(context).stacked),
-                            width: box.maxWidth - 108,
-                            child: Align(alignment: Alignment.centerLeft, child: PriceTag(p)),
-                          ),
-                        ),
-                      ),
-                  ],
-                ),
+                  ),
+                ],
               ),
             ),
+          ),
+          Positioned(
+            left: 0,
+            right: 0,
+            bottom: 0,
+            height: ProductCard._footHeight(context),
+            child: PriceRow(
+              price: PriceTag(p),
+              action: BasketStepper(product: p, pack: _pack, place: AddPlace.card),
+            ),
+          ),
+          if (widget.corner case final corner?)
             Positioned(
-              right: narrow ? null : 0,
-              left: narrow ? 0 : null,
-              bottom: 0,
-              child: BasketStepper(product: p, pack: _pack),
+              top: 4,
+              right: 4,
+              child: StaysHere(on: _pack, child: corner),
             ),
-            if (widget.corner case final corner?)
-              Positioned(
-                top: 4,
-                right: 4,
-                child: StaysHere(on: _pack, child: corner),
-              ),
-          ],
-        );
-      },
+        ],
+      ),
     );
   }
 }
 
-/// How much is off, on the picture. It takes a real discount to get the bright colour.
-class _Off extends StatelessWidget {
-  const _Off(this.percent);
+/// What is in the pack, and who makes it where another product goes by the same name.
+class PackWords extends ConsumerWidget {
+  const PackWords(this.product, {super.key, required this.room, this.style, this.lines});
 
-  final int percent;
+  final Product product;
+
+  /// How wide a line may be.
+  final double room;
+  final TextStyle? style;
+
+  /// The most lines it may take.
+  final int? lines;
 
   @override
-  Widget build(BuildContext context) {
-    final pal = context.pal;
-    final good = percent >= kOfferPercent;
-    return MediaQuery.withClampedTextScaling(
-      maxScaleFactor: 1.3,
-      child: Tag(
-        '$percent% off',
-        color: good ? pal.accent : pal.surface,
-        ink: good ? pal.onAccent : pal.ink,
-      ),
+  Widget build(BuildContext context, WidgetRef ref) {
+    final shared = ref.watch(namesakesProvider.select((all) => all.contains(product.name)));
+    final style = this.style ?? context.text.bodySmall!, size = style.fontSize!;
+    final words = [paired(product.pack), if (shared) product.maker];
+    return Text(
+      words.join('\n'),
+      maxLines: lines,
+      overflow: lines == null ? null : TextOverflow.ellipsis,
+      textScaler: [
+        for (final line in words) nameScaler(context, line, style: style, room: room, least: 0.94),
+      ].reduce((a, b) => a.scale(size) < b.scale(size) ? a : b),
+      style: style,
     );
   }
 }
@@ -156,7 +183,6 @@ class ProductRow extends StatefulWidget {
     super.key,
     required this.product,
     this.query = '',
-    this.note,
     this.corner,
     this.onUse,
   });
@@ -165,9 +191,6 @@ class ProductRow extends StatefulWidget {
 
   /// What was typed to find it. The letters it matched stand out.
   final String query;
-
-  /// Something worth knowing about it here, instead of the pack and the maker.
-  final String? note;
 
   /// Sits at the end of the name, such as a heart.
   final Widget? corner;
@@ -180,18 +203,22 @@ class ProductRow extends StatefulWidget {
 }
 
 class _ProductRowState extends State<ProductRow> {
+  static const double _gap = 14;
+
   final _pack = GlobalKey<PackPictureState>();
 
   @override
   Widget build(BuildContext context) {
     final p = widget.product;
-    final large = MediaQuery.textScalerOf(context).scale(10) > 13;
+    final foot = math.max(48.0, PriceTag.heightOf(context) + 6);
     final why = widget.query.isEmpty ? null : whyFound(p, widget.query);
+    // Whoever looks for "fever" knows what all of these are for.
+    final reason = isForUse(p, widget.query) ? null : why;
     return LayoutBuilder(
       builder: (context, box) {
-        final tile = box.maxWidth < 300 ? 64.0 : 78.0;
-        final room = box.maxWidth - tile - 14;
+        final tile = box.maxWidth < 300 ? 72.0 : 88.0;
         final aside = widget.corner == null ? 0.0 : 44.0;
+        final room = box.maxWidth - tile - _gap;
         return Stack(
           children: [
             Pressable(
@@ -205,7 +232,7 @@ class _ProductRowState extends State<ProductRow> {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   PackPicture(key: _pack, product: p, size: tile),
-                  const SizedBox(width: 14),
+                  const SizedBox(width: _gap),
                   Expanded(
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
@@ -217,7 +244,7 @@ class _ProductRowState extends State<ProductRow> {
                             emphasise(context, p.name, widget.query),
                             maxLines: 3,
                             overflow: TextOverflow.ellipsis,
-                            textScaler: wholeWords(
+                            textScaler: nameScaler(
                               context,
                               p.name,
                               // Measured with the widest letters it may get.
@@ -225,31 +252,22 @@ class _ProductRowState extends State<ProductRow> {
                                   ? context.text.titleMedium!
                                   : context.text.titleMedium!.copyWith(fontWeight: kLoud),
                               room: room - aside,
-                              most: 2,
                             ),
                             style: context.text.titleMedium,
                           ),
                         ),
-                        Text(
-                          why ?? widget.note ?? '${p.pack}, ${p.maker}',
-                          maxLines: large ? 3 : 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: context.text.bodySmall,
-                        ),
-                        // The stepper is laid over the row, so taps on it never open the page.
-                        if (large) ...[
-                          const SizedBox(height: 4),
-                          PriceTag(p, inline: true, percent: true),
-                          const SizedBox(height: 52),
-                        ] else
-                          SizedBox(
-                            height: 48,
-                            width: room - 112,
-                            child: Align(
-                              alignment: Alignment.centerLeft,
-                              child: PriceTag(p, inline: true, percent: true),
+                        if (reason != null)
+                          Text(
+                            reason,
+                            maxLines: 2,
+                            overflow: TextOverflow.ellipsis,
+                            style: context.text.bodySmall!.copyWith(
+                              color: context.pal.ink,
+                              fontWeight: FontWeight.w600,
                             ),
                           ),
+                        PackWords(p, room: room),
+                        SizedBox(height: foot),
                       ],
                     ),
                   ),
@@ -257,10 +275,15 @@ class _ProductRowState extends State<ProductRow> {
               ),
             ),
             Positioned(
-              right: large ? null : 0,
-              left: large ? tile + 14 : null,
+              left: tile + _gap,
+              right: 0,
               bottom: 0,
-              child: BasketStepper(product: p, pack: _pack, onAdded: widget.onUse),
+              height: foot,
+              child: PriceRow(
+                gap: Gap.m,
+                price: PriceTag(p, percent: true),
+                action: BasketStepper(product: p, pack: _pack, onAdded: widget.onUse),
+              ),
             ),
             if (widget.corner case final corner?) Positioned(top: -10, right: -6, child: corner),
           ],
@@ -278,5 +301,5 @@ String spokenProduct(Product p) => [
   '${p.price}',
   if (p.offPercent > 0 && p.mayPromote) '${p.offPercent}% off',
   if (p.needsRx) 'needs a prescription' else if (p.fromYears != null) 'from ${p.fromYears} years',
-  if (!p.inStock) 'out of stock',
+  if (p.schedule.counterOnly) 'only sold in the store' else if (!p.inStock) 'out of stock',
 ].join(', ');

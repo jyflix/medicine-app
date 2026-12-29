@@ -8,8 +8,7 @@ import 'package:pharmacy_core/pharmacy_core.dart';
 import '../../core/format.dart';
 import '../../core/kit.dart';
 import '../../core/state/reads.dart';
-import '../common/ask.dart';
-import '../common/layout.dart';
+import '../common/ask.dart' show askPharmacist;
 import '../common/pack_photo.dart';
 import '../common/shelf.dart';
 import 'widgets/heart.dart';
@@ -22,8 +21,8 @@ import 'widgets/shop_frame.dart';
 import 'widgets/tilt.dart';
 import 'widgets/twins.dart';
 
-/// Everything about one product: the pack itself, what it costs, what it is for, and the same
-/// medicine for less.
+/// Everything about one product: the pack itself, what it costs, the same medicine for less, and
+/// what it is for.
 class ProductScreen extends ConsumerStatefulWidget {
   const ProductScreen({super.key, required this.id});
 
@@ -53,12 +52,13 @@ class _ProductScreenState extends ConsumerState<ProductScreen> {
     final p = ref.row(Col.products, widget.id);
     if (p == null || !p.active) return const _Gone();
     final side = pageInset(MediaQuery.sizeOf(context).width);
+    final twins = ref.watch(twinsProvider(p.id));
     final alike = [
       ...arrange(
         ref.watch(inCategoryProvider(p.categoryId)),
         only: const {ShelfFilter.inStock, ShelfFilter.noRx},
         by: ShelfSort.popular,
-      ).where((other) => other.id != p.id),
+      ).where((other) => other.id != p.id && !twins.contains(other)),
     ];
     Widget section(Widget child, {double top = 0}) => SliverToBoxAdapter(
       child: Padding(padding: EdgeInsets.fromLTRB(side, top, side, 0), child: child),
@@ -89,6 +89,7 @@ class _ProductScreenState extends ConsumerState<ProductScreen> {
               ),
               section(Arrive(index: 2, child: Twins(product: p))),
               section(Arrive(index: 3, child: Facts(product: p))),
+              section(_Ask(p), top: Gap.m),
               if (p.mayPromote)
                 section(
                   KeyedSubtree(
@@ -99,7 +100,7 @@ class _ProductScreenState extends ConsumerState<ProductScreen> {
               if (alike.isNotEmpty) ...[
                 section(
                   SectionTitle(
-                    'Also in ${ref.row(Col.categories, p.categoryId)?.name ?? 'this category'}',
+                    'Similar products',
                     action: 'See all',
                     onAction: () => context.push<void>(Paths.category(p.categoryId)).ignore(),
                   ),
@@ -107,12 +108,11 @@ class _ProductScreenState extends ConsumerState<ProductScreen> {
                 ),
                 SliverToBoxAdapter(
                   child: Padding(
-                    padding: const EdgeInsets.only(top: Gap.m),
+                    padding: const EdgeInsets.only(top: Gap.xs, bottom: Gap.l),
                     child: ShelfRow(products: alike.take(10).toList()),
                   ),
                 ),
               ],
-              section(_Small(p), top: 28),
               SliverToBoxAdapter(child: SizedBox(height: MediaQuery.paddingOf(context).bottom)),
             ],
           ),
@@ -145,8 +145,8 @@ class _Header extends StatelessWidget {
       title: product.name,
       room: size - 28,
       rest: Rect.fromLTWH((screen.width - size) / 2, -36, size, size),
-      picture: (inBar) => Tilt(
-        child: PackPicture(key: pack, product: product, size: size, large: true, plain: inBar),
+      picture: Tilt(
+        child: PackPicture(key: pack, product: product, size: size, large: true),
       ),
       words: switch (product.photo) {
         final photo? => Align(
@@ -163,7 +163,7 @@ class _Header extends StatelessWidget {
   }
 }
 
-/// What it is and what it costs.
+/// What it is, what others think of it, and what it costs.
 class _Title extends StatelessWidget {
   const _Title(this.product, {required this.onRating});
 
@@ -174,10 +174,14 @@ class _Title extends StatelessWidget {
   Widget build(BuildContext context) {
     final p = product, pal = context.pal;
     final cut = p.offPercent > 0, offer = p.mayPromote;
-    final each = _each(p);
+    final quiet = context.text.bodyMedium!.copyWith(color: pal.muted);
+    final rated = p.ratingCount > 0 && offer;
+    // On prescription, the doctor has thought of it.
+    final years = p.needsRx ? null : p.fromYears;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
+        Text(p.maker, style: quiet),
         LayoutBuilder(
           builder: (context, box) => Semantics(
             header: true,
@@ -197,84 +201,58 @@ class _Title extends StatelessWidget {
           ),
         ),
         const SizedBox(height: 2),
-        Text('${p.pack} by ${p.maker}', style: context.text.bodyMedium!.copyWith(color: pal.muted)),
-        // On prescription, the doctor has thought of it.
-        if (p.fromYears case final years? when !p.needsRx)
-          Text(
-            'For people from $years years',
-            style: context.text.bodyMedium!.copyWith(fontWeight: FontWeight.w600),
-          ),
-        if (p.form != DosageForm.device && p.salt.isNotEmpty) ...[
-          const SizedBox(height: 6),
-          WholeWords(
-            child: Text.rich(
-              TextSpan(
-                text: p.form == DosageForm.care ? 'What is in it: ' : 'Active ingredients: ',
-                children: [
-                  TextSpan(
-                    text: [
-                      p.salt,
-                      wholeFigures(p.strength),
-                    ].where((part) => part.isNotEmpty).join(' '),
-                    style: TextStyle(color: pal.ink, fontWeight: FontWeight.w600),
+        Text(p.pack, style: quiet),
+        if (rated || years != null)
+          Padding(
+            padding: const EdgeInsets.only(top: 6),
+            child: Wrap(
+              spacing: Gap.s,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              children: [
+                if (rated) _Rating(p, onTap: onRating),
+                if (years != null)
+                  _Badge(
+                    icon: Icons.face_rounded,
+                    child: Text('Age $years+', style: context.text.titleSmall),
                   ),
-                ],
-              ),
-              style: context.text.bodyMedium!.copyWith(color: pal.muted),
-            ),
-          ),
-        ],
-        if (p.ratingCount > 0 && offer)
-          Pressable(
-            onTap: onRating,
-            label:
-                '${p.rating.toStringAsFixed(1).replaceFirst('.0', '')} out of 5 stars, '
-                '${count(p.ratingCount, 'rating')}',
-            hint: 'Go to the reviews',
-            shape: const StadiumBorder(),
-            child: ConstrainedBox(
-              constraints: const BoxConstraints(minHeight: 48),
-              child: Align(
-                alignment: Alignment.centerLeft,
-                widthFactor: 1,
-                heightFactor: 1,
-                child: StarRating(value: p.rating, size: 17, count: p.ratingCount),
-              ),
+              ],
             ),
           )
         else
-          const SizedBox(height: Gap.m),
+          const SizedBox(height: Gap.s),
+        const SizedBox(height: Gap.xs),
         Wrap(
           crossAxisAlignment: WrapCrossAlignment.center,
           spacing: 10,
           runSpacing: 4,
           children: [
-            Text('${p.price}', style: numberStyle(28, color: pal.ink)),
-            if (cut && offer) ...[
+            Text('${p.price}', style: numberStyle(30, color: pal.ink)),
+            if (cut)
               Text(
-                '${p.mrp}',
-                semanticsLabel: 'instead of ${p.mrp}',
+                offer ? '${p.mrp}' : 'MRP ${p.mrp}',
+                semanticsLabel: offer ? 'instead of ${p.mrp}' : null,
                 style: context.text.bodyLarge!.copyWith(
                   color: pal.muted,
-                  decoration: TextDecoration.lineThrough,
+                  decoration: offer ? TextDecoration.lineThrough : null,
                   decorationColor: pal.muted,
                 ),
               ),
-              Tag('${p.offPercent}% off', color: pal.accent, ink: pal.onAccent),
-            ],
+            if (cut && offer) Tag('${p.offPercent}% off', color: pal.accent, ink: pal.onAccent),
           ],
         ),
         const SizedBox(height: 2),
-        if (cut && !offer) Text('MRP ${p.mrp}, you pay ${p.price}', style: context.text.bodySmall),
         Text(
-          each == null ? 'The price includes all taxes.' : '$each. All taxes are included.',
+          switch (_each(p)) {
+            final each? => '$each, incl. of all taxes',
+            null => 'Incl. of all taxes',
+          },
           style: context.text.bodySmall,
         ),
       ],
     );
   }
 
-  /// "₹1.92 a tablet", which makes strips of different sizes easy to compare.
+  /// "₹1.92 per tablet", which makes strips of different sizes easy to compare.
   static String? _each(Product p) {
     final word = switch (p.form) {
       DosageForm.tablet => 'tablet',
@@ -283,8 +261,70 @@ class _Title extends StatelessWidget {
     };
     final units = unitsIn(p);
     if (word == null || units == null || units < 2) return null;
-    return '${Money((p.price.minor / units).round())} a $word';
+    return '${Money((p.price.minor / units).round())} per $word';
   }
+}
+
+/// The average of the stars, on a capsule that leads to the reviews.
+class _Rating extends StatelessWidget {
+  const _Rating(this.product, {required this.onTap});
+
+  final Product product;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final stars = product.rating.toStringAsFixed(1).replaceFirst('.0', '');
+    return Pressable(
+      onTap: onTap,
+      label: '$stars out of 5 stars, ${count(product.ratingCount, 'rating')}',
+      hint: 'Go to the reviews',
+      shape: const StadiumBorder(),
+      child: _Badge(
+        icon: Icons.star_rounded,
+        child: Text.rich(
+          TextSpan(
+            text: stars,
+            children: [
+              TextSpan(text: '  (${product.ratingCount})', style: context.text.bodySmall),
+            ],
+          ),
+          style: context.text.titleSmall,
+        ),
+      ),
+    );
+  }
+}
+
+/// A small fact on a white capsule. It is 34 high to the eye and 48 to the finger.
+class _Badge extends StatelessWidget {
+  const _Badge({required this.icon, required this.child});
+
+  final IconData icon;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => ConstrainedBox(
+    constraints: const BoxConstraints(minHeight: 48),
+    child: Center(
+      widthFactor: 1,
+      heightFactor: 1,
+      child: DecoratedBox(
+        decoration: ShapeDecoration(shape: const StadiumBorder(), color: context.pal.surface),
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(10, 6, 14, 6),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            spacing: 6,
+            children: [
+              Icon(icon, size: 19, color: context.pal.primaryText),
+              child,
+            ],
+          ),
+        ),
+      ),
+    ),
+  );
 }
 
 /// Always in reach: how many, and what that comes to.
@@ -308,13 +348,13 @@ class _Dock extends ConsumerWidget {
     final qty = ref.watch(holdProvider(p.id)).now;
     final scarce = p.inStock && p.stock <= 5;
     final (words, tone) = p.schedule.counterOnly
-        ? ('Only in the shop', pal.muted)
+        ? ('Store only', pal.muted)
         : !p.inStock
         ? ('Out of stock', pal.warn)
         : scarce
         ? ('Only ${p.stock} left', pal.warn)
         : qty > 1
-        ? ('$qty at ${p.price} each', pal.muted)
+        ? ('$qty × ${p.price}', pal.muted)
         : (p.pack, pal.muted);
     return MediaQuery(
       data: MediaQuery.of(context).copyWith(textScaler: _scaler(context)),
@@ -350,37 +390,42 @@ class _Dock extends ConsumerWidget {
             ),
           ),
           const SizedBox(width: Gap.m),
-          BasketStepper(product: p, pack: pack, small: false),
+          BasketStepper(product: p, pack: pack, place: AddPlace.page),
         ],
       ),
     );
   }
 }
 
-/// The end of the page: a way to ask the pharmacist, and that this is general information and no
-/// medical advice.
-class _Small extends ConsumerWidget {
-  const _Small(this.product);
+/// Below the facts: the way to somebody who knows more, and that the facts are general information
+/// and no medical advice.
+class _Ask extends ConsumerWidget {
+  const _Ask(this.product);
 
   final Product product;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) => Column(
     children: [
-      AskLine(
-        'Ask the pharmacist about this',
-        onTap: () => askPharmacist(
-          context,
-          ref,
-          subject: product.name,
-          text: 'I have a question about ${product.name} (${product.maker}). ',
-          productId: product.id,
-        ).ignore(),
+      PanelGroup(
+        children: [
+          PanelRow(
+            title: 'Ask the pharmacist',
+            icon: Icons.chat_bubble_rounded,
+            onTap: () => askPharmacist(
+              context,
+              ref,
+              subject: product.name,
+              text: 'I have a question about ${product.name} (${product.maker}). ',
+              productId: product.id,
+            ).ignore(),
+          ),
+        ],
       ),
-      const SizedBox(height: Gap.s),
+      const SizedBox(height: Gap.m),
       Text(
-        'General information, not medical advice. '
-        'Ask your doctor or the pharmacist what is right for you.',
+        // A narrow page breaks it at the comma.
+        'General information, not\u00a0medical\u00a0advice.',
         textAlign: TextAlign.center,
         style: context.text.bodySmall,
       ),
@@ -396,9 +441,9 @@ class _Gone extends StatelessWidget {
     children: [
       EmptyState(
         art: const Spot(SpotKind.stock),
-        title: 'We no longer sell this',
-        body: 'Search for the ingredient to find the same medicine from another maker.',
-        action: 'Search the shop',
+        title: 'Product not\u00a0available',
+        body: 'Another maker may have it.',
+        action: 'Search products',
         onAction: () => context.pushReplacement(Paths.search),
       ),
     ],

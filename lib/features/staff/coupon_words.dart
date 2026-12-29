@@ -52,29 +52,18 @@ String timesWord(int n) => switch (n) {
   _ => '$n times',
 };
 
-/// The small print of a ticket, made from its rules: "15% off orders of ₹299 or more, up to
-/// ₹75. Use it twice."
+/// The small print of a ticket, made from its rules: "Orders from ₹299, up to ₹75 off. Valid
+/// twice". How much is off stands above it in large letters.
 String smallPrint(Coupon c) {
-  final lead = switch (c.kind) {
-    CouponKind.percent => '${c.value}% off',
-    CouponKind.flat => 'On',
-    CouponKind.freeDelivery => 'Free delivery on',
-  };
-  final least = c.minOrder.isPositive ? ' of ${c.minOrder} or more' : '';
   final what = c.firstOrderOnly
-      ? 'your first order'
-      : least.isEmpty
-      ? 'any order'
-      : 'orders';
-  final cap = c.kind == CouponKind.percent && c.maxOff != null ? ', up to ${c.maxOff}' : '';
-  final often = switch (c.perUser) {
-    _ when c.firstOrderOnly => '',
-    0 => ', as often as you like',
-    1 => '',
-    2 => '. Use it twice',
-    final n => '. You can use it $n times',
-  };
-  return '$lead $what$least$cap$often.';
+      ? 'First order'
+      : c.minOrder.isPositive
+      ? 'Orders'
+      : 'Any order';
+  final least = c.minOrder.isPositive ? ' from ${c.minOrder}' : '';
+  final cap = c.kind == CouponKind.percent && c.maxOff != null ? ', up to ${c.maxOff} off' : '';
+  final often = c.firstOrderOnly || c.perUser == 0 ? '' : '. Valid ${timesWord(c.perUser)}';
+  return '$what$least$cap$often';
 }
 
 /// Who can use it, when and for what, in one plain sentence for the admin.

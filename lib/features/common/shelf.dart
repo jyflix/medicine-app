@@ -18,7 +18,7 @@ enum ShelfFilter {
   inStock('In stock'),
   noRx('No prescription'),
   onOffer('On offer'),
-  forChild('For a child');
+  forChild('For children');
 
   const ShelfFilter(this.label);
   final String label;
@@ -37,9 +37,9 @@ enum ShelfFilter {
 
 /// The orders products can stand in. Where two are equal, [arrange] puts them by name.
 enum ShelfSort {
-  popular('Most bought'),
-  cheapest('Lowest price'),
-  saving('Biggest saving'),
+  popular('Popular'),
+  cheapest('Price: low to high'),
+  saving('Biggest discount'),
   name('A to Z');
 
   const ShelfSort(this.label);
@@ -71,6 +71,16 @@ List<Product> arrange(Iterable<Product> all, {Set<ShelfFilter> only = const {}, 
 final inCategoryProvider = Provider.family<List<Product>, String>(
   (ref, id) => [...ref.watch(productsProvider).where((p) => p.categoryId == id)],
 );
+
+/// Names that more than one product goes by, because several makers make the same thing. There the
+/// maker belongs to the name.
+final namesakesProvider = Provider<Set<String>>((ref) {
+  final once = <String>{};
+  return {
+    for (final p in ref.watch(productsProvider))
+      if (!once.add(p.name)) p.name,
+  };
+});
 
 // ── Searching ───────────────────────────────────────────────────────────────
 
