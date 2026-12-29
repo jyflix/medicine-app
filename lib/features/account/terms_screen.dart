@@ -46,8 +46,9 @@ class TermsScreen extends ConsumerWidget {
           ),
           (
             'Leaving',
-            'You can delete your account whenever you like, in "Settings". The pharmacy can block '
-                'an account that breaks these terms.',
+            'You can delete your account in "Settings" as soon as nothing is open between you and '
+                'the pharmacy, such as an order on its way. The pharmacy can block an account that '
+                'breaks these terms.',
           ),
         ]),
         Topic('Ordering', [

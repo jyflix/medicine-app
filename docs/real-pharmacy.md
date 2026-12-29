@@ -113,13 +113,12 @@ anybody.
   the date on the paper yourself. The days that you choose under "Valid for" count from your yes, not from
   that date. Ask your drug inspector what applies to you today, also to prescriptions sent as a photo.
 - **A privacy policy** is what both app stores ask for, and in many countries the law. The app has one inside,
-  and terms of use too. Everybody can read both before they sign in, in Settings and in About, and nobody gets
-  an account without a yes to them. They speak for you, so read them. The stores want the policy on a web page
-  as well. Enter the address of yours under Manage, Shop settings, Shop, and the app opens that page instead of
-  its own. Google Play also wants a web page on which people can ask for
-  their account to be deleted. It can be the same page, but that part needs a heading of its own that is
-  easy to find, the name of the app, your email address, and what you keep, such as the prescription
-  register.
+  and terms of use too. Everybody can read both before they sign in, in Settings and in About, and whoever signs
+  up says yes to them. They speak for you, so read them. The stores want the policy on a web page as well. Enter
+  the address of yours under Manage, Shop settings, Shop, and the app opens that page instead of its own. Google
+  Play also wants a web page on which people can ask for their account to be deleted. It can be the same page,
+  but that part needs a heading of its own that is easy to find, the name of the app, your email address, and
+  what you keep, such as the prescription register.
 
 This is where data goes, so that you can write that page:
 

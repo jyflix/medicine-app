@@ -49,19 +49,20 @@ class PrivacyScreen extends ConsumerWidget {
           (
             'Your account',
             'Your name and mobile number, and your email address if you give one. You sign in with '
-                'them, and the pharmacy can call you about an order. It can also send you news and '
-                'offers inside the app.',
+                'your number or your email address, and the pharmacy can call you about an order. '
+                'It can also send you news and offers inside the app.',
           ),
           (
             'Your addresses',
-            'Up to 10, each with a pin on the map, so that the rider finds your door.',
+            'Up to 10, each with the name and number of whoever takes the order there, and with a '
+                'pin on the map, so that the rider finds your door.',
           ),
           (
             'Your orders',
             'What you ordered and for whom, what it cost and how you paid, your notes, refunds, '
                 'your wallet and your points. The pharmacy needs them to bring your order, to put '
-                'things right and for its books. No payment goes through the app, and it never '
-                'asks for the number of a card or a bank account.',
+                'things right and for its books. The app itself takes no money, and it never asks '
+                'for the number of a card or a bank account.',
           ),
           (
             'Your health',
@@ -70,7 +71,8 @@ class PrivacyScreen extends ConsumerWidget {
                 'also allergies, conditions, blood group, year of birth and language, as far as '
                 'you write them down. Your reminders, the doses you took, your refills and your '
                 'questions to the pharmacist. The app uses all of this to hand out medicines '
-                'safely and to remind you of them, and for nothing else.',
+                'safely, to remind you of them and to make a medical card that you can show to a '
+                'doctor, and for nothing else.',
           ),
           (
             'What you write and send',
@@ -101,20 +103,21 @@ class PrivacyScreen extends ConsumerWidget {
         const Topic('Who sees it', [
           (
             'At the pharmacy',
-            'Everybody there sees what their work needs, such as your name, your number and your '
-                'orders. Whoever checks and packs them also sees your prescriptions, the '
-                'allergies, conditions and other health details in your family, your questions to '
-                'the pharmacist and what you write about an order. The owner sees all of this '
-                'apart from the prescriptions themselves, and also your other messages and your '
-                'wallet. The help team sees your wallet and all of your messages, also those to '
-                'the pharmacist, but neither your prescriptions nor the health details in your '
-                'family.',
+            'Everybody there sees what their work needs, such as your name, your number, your '
+                'address and your orders. Whoever checks and packs them also sees your '
+                'prescriptions, the allergies, conditions and other health details in your '
+                'family, your questions to the pharmacist and what you write about an order. The '
+                'owner sees all of this apart from the prescriptions themselves, and also your '
+                'other messages and your wallet. The help team sees your wallet and your '
+                'messages, also those to the pharmacist, but neither your prescriptions nor the '
+                'health details in your family.',
           ),
           (
             'Riders',
-            'The one who brings your order sees your name, number and address and what is in the '
-                'bag until the job is done. Before and after that, riders only see your first name '
-                'and roughly where it goes.',
+            'The one who brings your order sees your name, number and address, what is in the bag '
+                'and what you write about the order, until the job is done. Before and after that, '
+                'riders see your first name, roughly where it goes and what it costs, but not '
+                'which medicines are in the bag.',
           ),
           (
             'Other customers',
@@ -140,8 +143,9 @@ class PrivacyScreen extends ConsumerWidget {
             ),
           (
             'Other apps on your phone',
-            'They get something only when you tap for it: the number you call, the address you '
-                'want to go to, the bill you share, the web page you open.',
+            'They get something only when you tap for it, such as the number you call, the address '
+                'you want to go to, the web page you open, and the bill or the medical card that '
+                'you share.',
           ),
         ]),
         Topic('How it is protected', [
@@ -159,8 +163,8 @@ class PrivacyScreen extends ConsumerWidget {
           const (
             'On this phone',
             'There is a copy of what you can see, so that the app opens without a connection, and '
-                'a list of your last searches. Both go when you sign out, and neither is part of '
-                'the phone’s backups.',
+                'also your basket, your last searches and what you have not sent yet. All of it '
+                'goes when you sign out, and none of it is part of the phone’s backups.',
           ),
         ]),
         const Topic('How long it stays', [
@@ -183,8 +187,8 @@ class PrivacyScreen extends ConsumerWidget {
           ),
           (
             'Safety copies',
-            'A pharmacy copies its records in case something breaks. What you delete is still in '
-                'the older copies until newer ones take their place.',
+            'A pharmacy copies its records in case something breaks. What was deleted or replaced '
+                'is still in the older copies until newer ones take their place.',
           ),
         ]),
         const Topic('Deleting your account', [
@@ -209,10 +213,11 @@ class PrivacyScreen extends ConsumerWidget {
             'What stays',
             'Past bills, without your name, number, address and notes. For medicines on '
                 'prescription the pharmacy has to be able to show for years whom they were for, so '
-                'on those the names of the patient and the doctor stay. It also keeps a mark that '
-                'says whether your number has ordered before or was blocked, but nobody can read '
-                'the number from it. If you worked there, your name stays in the list of who did '
-                'what.',
+                'on those the names of the patient and the doctor stay, and where the doctor works. '
+                'It also keeps a mark that says whether your number has ordered before or was '
+                'blocked, but nobody can read the number from it. If you worked there, your '
+                'messages to customers stay without your name, and your name stays in the list of '
+                'who did what.',
           ),
           (
             'What has to be done first',

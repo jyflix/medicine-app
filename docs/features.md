@@ -200,7 +200,7 @@ Support does not see prescriptions, allergies or the codes of an order.
   review or block whoever wrote it, and answers you.
 - **Undo** instead of "Are you sure?" wherever that is possible.
 - **A map without the internet:** if the streets cannot be loaded, the app draws a simple map itself.
-- **Privacy policy and terms of use** to read before anybody signs in. A new account takes a yes to both.
+- **Privacy policy and terms of use** to read before anybody signs in. Whoever signs up says yes to both.
 
 ## What it does not do
 
