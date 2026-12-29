@@ -269,6 +269,15 @@ is used for tracking. Press "Publish" at the end.
 | Product Interaction | which messages somebody has read, hearts on products | |
 | Other Data Types | year of birth, a rider's licence and number plate | |
 
+### Both: the age
+
+The terms of use say that an account is for people of 18 or older, and both stores have to say the same. At Google,
+choose nothing but "18 and over" under
+["Target audience and content"](https://support.google.com/googleplay/android-developer/answer/9867159). Apple works
+out 16+ from your answers. Then choose
+["Override to Higher Age Rating"](https://developer.apple.com/help/app-store-connect/manage-app-information/set-an-app-age-rating/)
+and 18+.
+
 ### Google: the other forms
 
 - **Health apps:** tick
