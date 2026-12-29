@@ -19,7 +19,8 @@ final myStoreProvider = Provider<Store>((ref) {
   return mine;
 });
 
-/// Forgets what was kept for anybody, for when the demo starts again.
+/// Forgets what was kept for anybody, for when the demo starts again, or when nobody can sign out of
+/// a pharmacy any more.
 void forgetPeople(Store store) => _forget(store, _Mine._people);
 
 void _forget(Store store, String start) {

@@ -7,8 +7,10 @@ import '../core/backend/local_backend.dart';
 import '../core/backend/remote_backend.dart';
 import '../core/backend/secrets.dart';
 import '../core/edition.dart';
+import '../core/state/mine.dart';
 import '../core/state/reads.dart';
 import '../core/state/settings.dart';
+import '../core/state/store.dart';
 
 /// Where the app keeps its data on this phone. Set in `main` and in tests.
 final filesProvider = Provider<Files>((ref) => throw UnimplementedError('filesProvider'));
@@ -25,6 +27,25 @@ typedef Pharmacy = ({Uri address, String name});
 /// The backend for [server], or the demo when that is empty.
 Backend backendFor(String server, Files files, Secrets secrets) =>
     server.isEmpty ? LocalBackend(files) : RemoteBackend(Uri.parse(server), files, secrets);
+
+/// Opens what the app starts with: the pharmacy that [settings] name, or the demo.
+///
+/// An app from a store does not go back to a pharmacy without https, see [AppSettings.read]. Nobody
+/// could sign out there any more, so what this phone still keeps of it is removed first.
+Future<Backend> openFirst(AppSettings settings, Store store, Files files, Secrets secrets) async {
+  // Any other build would go back to whatever was saved.
+  final before = AppSettings.read(store, Edition()).server;
+  if (before.isNotEmpty && before != settings.server) {
+    final left = RemoteBackend(Uri.parse(before), files, secrets);
+    await left.wipe();
+    await left.dispose();
+    forgetPeople(store);
+    settings.save(store);
+  }
+  final backend = backendFor(settings.server, files, secrets);
+  await backend.open();
+  return backend;
+}
 
 /// Moves the app between the demo on this phone and a pharmacy's own server.
 ///

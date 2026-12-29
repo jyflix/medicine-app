@@ -34,8 +34,7 @@ Future<Widget> _start() async {
   Boot.calm = settings.lessMotion;
   Haptics.enabled = settings.haptics;
   const secrets = DeviceSecrets();
-  final backend = backendFor(settings.server, files, secrets);
-  await backend.open();
+  final backend = await openFirst(settings, store, files, secrets);
   return ProviderScope(
     overrides: [
       storeProvider.overrideWithValue(store),

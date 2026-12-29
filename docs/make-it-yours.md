@@ -130,7 +130,9 @@ flutter build apk --release \
 
 - **An address needs https and a name,** such as `https://shop.example.com`. One that begins with `http://` or is
   made of numbers counts as left out, so open the finished app once and look.
-- **A phone that has the app keeps its pharmacy,** also when the next version is built for another one.
+- **A phone that has the app keeps its pharmacy,** also when the next version is built for another one. Only an
+  app with `STORE` leaves a pharmacy without https. People are signed out there, and their medicine reminders
+  stay silent until they sign in again. So put https in front of the server before you hand out such an app.
 - **The app's own pages** are `lib/features/account/privacy_screen.dart` and
   `lib/features/account/terms_screen.dart`. People rely on every sentence. Whoever changes what is kept, who sees
   it or how long it stays, changes them too.

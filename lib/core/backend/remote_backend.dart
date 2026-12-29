@@ -199,7 +199,7 @@ final class RemoteBackend implements Backend {
     if (session == null || bytes == null) {
       // A keychain can outlive the app. A token with no data beside it comes from an earlier
       // installation, and whoever installed the app this time may be someone else.
-      unawaited(_wipe());
+      unawaited(wipe());
       return;
     }
     ({Db rows, _Copy copy})? saved;
@@ -308,7 +308,7 @@ final class RemoteBackend implements Backend {
     _behind.keys.forEach(_finish);
     stay.fault = why;
     _finish(stay.settled);
-    return _wipe();
+    return wipe();
   }
 
   /// If the server cannot be told, the session runs out there by itself.
@@ -774,8 +774,9 @@ final class RemoteBackend implements Backend {
   }
 
   /// Removes what is kept of the last person: the token, the copy and the photos. The token goes
-  /// first, so stopping half-way can never leave anyone signed in.
-  Future<void> _wipe() {
+  /// first, so stopping half-way can never leave anyone signed in. The server hears nothing of
+  /// this, only [signOut] tells it.
+  Future<void> wipe() {
     _photos.clearNear();
     unawaited(_onDisk(() => _secrets.write(_secret, null)));
     unawaited(_onDisk(() => _files.erase(_copyFile)));

@@ -3,8 +3,12 @@ import 'dart:io' show FileSystemException;
 import 'dart:typed_data';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:pharmacy/app/backends.dart';
 import 'package:pharmacy/core/backend/backend.dart';
 import 'package:pharmacy/core/backend/remote_backend.dart';
+import 'package:pharmacy/core/edition.dart';
+import 'package:pharmacy/core/state/settings.dart';
+import 'package:pharmacy/core/state/store.dart';
 import 'package:pharmacy_core/pharmacy_core.dart';
 
 import 'fake_server.dart';
@@ -138,6 +142,66 @@ void main() {
     await pause(100);
     expect(app.session.value, isNull);
     expect(phone.secrets.all, isEmpty);
+  });
+
+  group('the next start', () {
+    /// Starts the app, built as [edition], on a phone that was last connected to [shop], or to
+    /// none, and still has what somebody looked for.
+    Future<(Backend, Store)> start(Phone phone, String shop, Edition edition) async {
+      final store = MemoryStore()
+        ..write('settings', jsonEncode({'server': shop, 'welcomed': true}))
+        ..write('person.cust.searches', '["cough syrup"]');
+      final settings = AppSettings.read(store, edition);
+      final app = await openFirst(settings, store, phone.files, phone.secrets);
+      addTearDown(app.dispose);
+      return (app, store);
+    }
+
+    /// A phone that somebody left signed in to the shop, which has no https.
+    Future<Phone> left() async {
+      final phone = await server.phoneOf('cust');
+      await phone.app.putPhoto(photo());
+      await phone.saved();
+      await phone.app.dispose();
+      expect(phone.files.all, hasLength(3), reason: 'the copy, the photo and the list of photos');
+      server.requests.clear();
+      return phone;
+    }
+
+    test('goes on with the same person', () async {
+      final phone = await left();
+      final (app, store) = await start(phone, '${server.address}', Edition());
+      expect(app.session.value?.userId, 'cust');
+      expect(phone.files.all, hasLength(3));
+      expect(store.keys, hasLength(2));
+    });
+
+    // Nobody could sign out there any more, and that is when all of this goes otherwise.
+    for (final (where, own) in const [
+      ('in the demo', ''),
+      ('at its own pharmacy', 'https://shop.example.com'),
+    ]) {
+      test('of an app from a store is $where, with nothing left of a shop without https', () async {
+        final phone = await left();
+        final edition = Edition(forStore: true, server: own);
+        final (app, store) = await start(phone, '${server.address}', edition);
+        expect(app.isDemo, own.isEmpty);
+        expect(app.session.value, isNull);
+        expect(phone.secrets.all, isEmpty);
+        expect(phone.files.all.keys.where((name) => name.startsWith('server/')), isEmpty);
+        expect(store.keys, ['settings']);
+        expect(server.requests, isEmpty, reason: 'others could read along');
+        // Once is enough. The other choices of this phone stay.
+        final now = AppSettings.read(store, Edition());
+        expect((now.server, now.welcomed), (own, true));
+      });
+    }
+
+    test('of an app from a store keeps what somebody looked for in the demo', () async {
+      final (app, store) = await start(server.phone(), '', Edition(forStore: true));
+      expect(app.isDemo, isTrue);
+      expect(store.keys, hasLength(2));
+    });
   });
 
   test('a full phone does not stop the app, and can still be emptied', () async {

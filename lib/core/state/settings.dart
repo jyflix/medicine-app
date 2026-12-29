@@ -91,6 +91,9 @@ final class AppSettings {
   /// What that pharmacy is called, for before anyone has signed in.
   final String serverName;
 
+  /// Keeps them on this phone, where [AppSettings.read] finds them.
+  void save(Store store) => store.write(_key, jsonEncode(toJson()));
+
   Json toJson() => {
     'theme': theme.name,
     'textScale': textScale,
@@ -142,6 +145,6 @@ final class SettingsNotifier extends Notifier<AppSettings> {
 
   void change(AppSettings Function(AppSettings now) edit) {
     state = edit(state);
-    ref.read(storeProvider).write(AppSettings._key, jsonEncode(state.toJson()));
+    state.save(ref.read(storeProvider));
   }
 }
