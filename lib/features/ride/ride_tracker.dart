@@ -80,6 +80,9 @@ final class RideTracker extends Notifier<RideShare> {
   /// Whether the phone is being asked if it may tell where it is.
   bool _checking = false;
 
+  /// Whether the rider still owes the phone an answer to its question.
+  bool _asking = false;
+
   @override
   RideShare build() {
     _backend = ref.watch(backendProvider);
@@ -154,14 +157,19 @@ final class RideTracker extends Notifier<RideShare> {
 
   /// Asks the phone for permission and gives its answer. Say on the screen what happens to the
   /// location before calling this. Null when there is no answer, as after a look at the settings.
+  ///
+  /// This may never complete, because an iPhone that is locked while it asks takes its question
+  /// back and says nothing. Whoever asks again in the meantime gets null at once: a second question
+  /// would lose the answer to the first.
   Future<LocationPermission?> allow() async {
     LocationPermission? answer;
     try {
       if (state == RideShare.noLocation) {
         await Geolocator.openLocationSettings();
-      } else {
+      } else if (!_asking) {
         ref.read(myStoreProvider).write(_told, 'yes');
-        answer = await Geolocator.requestPermission();
+        _asking = true;
+        answer = await Geolocator.requestPermission().whenComplete(() => _asking = false);
       }
     } on Object catch (e) {
       debugPrint('Could not ask for the location: $e');

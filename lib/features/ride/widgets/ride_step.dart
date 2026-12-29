@@ -183,13 +183,15 @@ class RideDock extends ConsumerWidget {
   final VoidCallback onSkip, onThere;
   final Future<void> Function() onArrived;
 
-  /// Lets the phone ask its question. After a no the ride goes on, just as after "Not now".
+  /// Lets the phone ask its question. Without a yes the ride goes on, just as after "Not now".
   Future<void> _ask(BuildContext context, WidgetRef ref) async {
     final answer = await ref.read(rideTrackerProvider.notifier).allow();
-    if (!context.mounted) return;
-    final never = answer == LocationPermission.deniedForever;
-    if (never || answer == LocationPermission.denied) onSkip();
+    // A look at the settings answers nothing yet.
+    if (!context.mounted || share != RideShare.ask) return;
+    if (answer case LocationPermission.whileInUse || LocationPermission.always) return;
+    onSkip();
     // An Android phone asks no more after the second no, and then there was nothing to be seen.
+    final never = answer == LocationPermission.deniedForever;
     if (never && defaultTargetPlatform == TargetPlatform.android) sayLocationIsBlocked(context);
   }
 
@@ -210,9 +212,10 @@ class RideDock extends ConsumerWidget {
               icon: share == RideShare.ask
                   ? Icons.arrow_forward_rounded
                   : Icons.share_location_rounded,
+              // The button does not wait, as there may never be an answer. A second tap leads on.
               onPressed: () =>
-                  share == RideShare.blocked ? Launch.settings(context) : _ask(context, ref),
-              celebrate: false,
+                  (share == RideShare.blocked ? Launch.settings(context) : _ask(context, ref))
+                      .ignore(),
             ),
             // For Apple, words before a question of the phone may lead to it and nowhere else.
             // The rider can still say no to the question.

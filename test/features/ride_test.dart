@@ -57,6 +57,9 @@ final class _Phone extends GeolocatorPlatform {
   bool on = true;
   LocationPermission allowed = LocationPermission.whileInUse;
   LocationPermission afterAsking = LocationPermission.whileInUse;
+
+  /// An iPhone that is locked while it asks takes its question back and never gives an answer.
+  bool answers = true;
   int asked = 0;
   final opened = <String>[];
 
@@ -102,6 +105,7 @@ final class _Phone extends GeolocatorPlatform {
   @override
   Future<LocationPermission> requestPermission() async {
     asked++;
+    if (!answers) await Completer<void>().future;
     return allowed = afterAsking;
   }
 
@@ -1404,6 +1408,22 @@ void main() {
         expect(server.moves, isEmpty);
       }, variant: TargetPlatformVariant.only(system));
     }
+
+    testWidgets('a question that never gets an answer holds nobody up', (tester) async {
+      phone
+        ..allowed = LocationPermission.denied
+        ..answers = false;
+      final (app, _, job) = await onTheRoad(tester, told: false);
+      await app.say('Continue');
+      expect(app.shows('Let Meenakshi see you coming'), isTrue);
+      await app.say('Continue');
+      expect(phone.asked, 1, reason: 'Android would lose the answer to the first question');
+      expect(app.shows('Let Meenakshi see you coming'), isFalse);
+      expect(app.shows('Directions'), isTrue);
+      await app.say('I am already there');
+      await app.swipe();
+      expect(app.order(job.id).status, OrderStatus.arrived);
+    }, variant: const TargetPlatformVariant({TargetPlatform.android, TargetPlatform.iOS}));
 
     testWidgets('a phone that no longer asks leads to its settings', (tester) async {
       phone
