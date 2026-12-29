@@ -53,6 +53,7 @@ class _ShopSettingsScreenState extends ConsumerState<ShopSettingsScreen> with Mi
     final before = _draft.saved, after = _draft.now, words = _draft.words;
     await ref.read(apiProvider).saveSettings(after);
     if (!mounted) return;
+    setState(() => _draft.settle(before, after));
     Toast.show(
       context,
       words.length > 3 ? '${words.length} changes saved' : '${asLine(joinWords(words))} saved',

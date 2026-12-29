@@ -790,12 +790,19 @@ void main() {
       await app.type('UPI ID', 'corner@okbank');
       expect(find.byType(UpiQr), findsOneWidget);
       await app.type('Privacy policy', 'corner.example/privacy');
+      await app.type('Tagline', ' Around the corner ');
       await tester.tap(button('Save changes'));
       await app.rest();
       expect(shop(app).upiId, 'corner@okbank');
       expect(shop(app).email, 'hello@corner.example');
       expect(shop(app).privacyUrl, 'https://corner.example/privacy');
       expect(app.log.first.details, 'UPI payments now go to corner@okbank');
+      // The shop has tidied two of them, and nothing is left to save.
+      expect(app.written('Privacy policy'), 'https://corner.example/privacy');
+      expect(app.written('Tagline'), 'Around the corner');
+      expect(button('Save changes'), findsNothing);
+      await app.back();
+      expect(app.path, Paths.adminMore);
     });
 
     testWidgets('the UPI ID can be tried with a test code', (tester) async {

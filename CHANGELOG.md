@@ -30,6 +30,7 @@ in a review or a message can be reported, and a pharmacy can have an app that op
 - The release has an app bundle for Google Play, and one command builds the app for the App Store on a
   Mac. The page "Into the stores", `docs/stores.md`, leads through the rest
 - A server with the demo pharmacy can have a password of its own, for people who check the app
+- Shop settings that were saved do not look unsaved any more when the shop has tidied what was typed
 
 ## [1.0.0] - 2026-12-28
 

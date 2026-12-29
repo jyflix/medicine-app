@@ -89,6 +89,11 @@ final class SettingsDraft {
     _now = next;
   }
 
+  /// Counts what [sent] changed about [before] as saved. The shop tidies what people type, so the
+  /// next [follow] brings it the way it is kept.
+  void settle(ShopSettings before, ShopSettings sent) =>
+      _base = merged(_base, from: before, to: sent);
+
   /// Forgets the changes.
   void reset() => _now = _base;
 
