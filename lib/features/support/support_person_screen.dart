@@ -7,14 +7,16 @@ import '../../core/format.dart';
 import '../../core/kit.dart';
 import '../../core/state/reads.dart';
 import '../common/ledger.dart';
-import '../common/order_parts.dart';
 import '../staff/credit_sheet.dart';
 import '../staff/people_facts.dart';
 import '../staff/pulse.dart';
 import '../staff/section.dart';
 import '../staff/tiles.dart';
 import '../staff/words.dart';
+import 'orders.dart';
 import 'tickets.dart';
+import 'widgets/order_card.dart';
+import 'widgets/ticket_row.dart';
 
 /// One person who may need help: what they asked, what they ordered, and their money.
 class SupportPersonScreen extends ConsumerStatefulWidget {
@@ -49,6 +51,8 @@ class _SupportPersonScreenState extends ConsumerState<SupportPersonScreen> with 
     final facts = ref.watch(personFactsProvider((person.id, now)))!;
     final tickets = [...ref.watch(deskProvider).where((t) => t.customerId == person.id)];
     final delivers = person.role == Role.rider, buys = person.role == Role.customer;
+    final open = [...facts.orders.where((o) => o.status.isOpen)];
+    final past = [...facts.orders.where((o) => !o.status.isOpen)];
     return AppPage(
       title: person.name,
       actions: [
@@ -68,35 +72,51 @@ class _SupportPersonScreenState extends ConsumerState<SupportPersonScreen> with 
             ),
       children: [
         _Header(person),
-        if (tickets.isNotEmpty) Section('Tickets', child: _Tickets(tickets, now: now)),
-        if (buys) _Money(person, facts: facts, now: now),
-        if (buys || delivers)
+        if (open.isNotEmpty)
           Section(
-            delivers ? 'Deliveries' : 'Orders',
-            child: facts.orders.isEmpty
-                ? _Quiet(
-                    'No ${delivers ? 'deliveries' : 'orders'} in the last '
-                    '${Engine.daysOnPhones} days',
-                  )
-                : Column(
-                    spacing: Gap.m,
-                    children: [
-                      for (final o in facts.orders.take(_orders))
-                        OrderTile(
-                          key: ValueKey(o.id),
-                          order: o,
-                          now: now,
-                          showCustomer: delivers,
-                          onTap: () => context.push<void>(Paths.supportOrder(o.id)).ignore(),
-                        ),
-                      if (facts.orders.length > _orders)
-                        CapsuleButton(
-                          label: 'Show more',
-                          tone: ButtonTone.soft,
-                          onPressed: () => setState(() => _orders += _step),
-                        ),
-                    ],
+            'Open orders',
+            child: Column(
+              spacing: Gap.m,
+              children: [
+                for (final o in open)
+                  SupportOrderCard(
+                    o,
+                    key: ValueKey(o.id),
+                    now: now,
+                    troubles: troubleWith(o, now: now),
+                    named: delivers,
                   ),
+              ],
+            ),
+          ),
+        if (buys) _Money(person),
+        if (delivers) _Work(person, facts: facts),
+        if (tickets.isNotEmpty) Section('Tickets', child: _Tickets(tickets, now: now)),
+        // Whoever has one on its way may have none before it.
+        if ((buys || delivers) && (past.isNotEmpty || open.isEmpty))
+          Section(
+            delivers ? 'Past trips' : 'Past orders',
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              spacing: Gap.m,
+              children: [
+                if (past.isEmpty) _Quiet(delivers ? 'No recent trips' : 'No recent orders'),
+                if (buys && facts.done > 0)
+                  Text(
+                    '${count(facts.done, 'order')}, ${whole(facts.spent)} '
+                    'in ${Engine.daysOnPhones} days',
+                    style: context.text.bodyMedium!.copyWith(color: context.pal.muted),
+                  ),
+                for (final o in past.take(_orders))
+                  SupportOrderCard(o, key: ValueKey(o.id), now: now, named: delivers, dated: true),
+                if (past.length > _orders)
+                  CapsuleButton(
+                    label: 'Show more',
+                    tone: ButtonTone.soft,
+                    onPressed: () => setState(() => _orders += _step),
+                  ),
+              ],
+            ),
           ),
         if (buys) _Ledger(person, now: now),
       ],
@@ -188,21 +208,11 @@ class _TicketsState extends State<_Tickets> {
 
   @override
   Widget build(BuildContext context) {
-    bool solved(ChatThread t) => t.status == TicketStatus.resolved;
-    final tickets = [...widget.tickets.where((t) => !solved(t)), ...widget.tickets.where(solved)];
+    final tickets = unsolvedFirst(widget.tickets);
     return PanelGroup(
       children: [
         for (final t in _all ? tickets : tickets.take(_few))
-          PanelRow(
-            key: ValueKey(t.id),
-            title: t.subject,
-            subtitle: [
-              dayLabel(t.createdAt, widget.now),
-              if (!context.roomy) _standing(t).label.toLowerCase(),
-            ].join(', '),
-            trailing: context.roomy ? _standing(t) : null,
-            onTap: () => context.push<void>(Paths.supportTicket(t.id)).ignore(),
-          ),
+          TicketRow(t, key: ValueKey(t.id), now: widget.now),
         if (tickets.length > _few)
           PanelRow(
             title: _all ? 'Show less' : 'Show all ${tickets.length}',
@@ -212,75 +222,114 @@ class _TicketsState extends State<_Tickets> {
       ],
     );
   }
-
-  Tag _standing(ChatThread t) => Tag(
-    t.isForPharmacist && t.status == TicketStatus.open ? 'With pharmacist' : t.status.atDesk,
-    tone: switch (t.status) {
-      TicketStatus.open when t.isForPharmacist => null,
-      TicketStatus.open => Tone.warn,
-      TicketStatus.waiting => null,
-      TicketStatus.resolved => Tone.good,
-    },
-  );
 }
 
-/// What they buy, what is in the wallet, and the way to put something in.
+/// What is in the wallet and how many points there are, with the way to put something in.
 class _Money extends ConsumerWidget {
-  const _Money(this.person, {required this.facts, required this.now});
+  const _Money(this.person);
 
   final AppUser person;
-  final PersonFacts facts;
-  final DateTime now;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final wallet = Money(ref.watch(balanceOfProvider((person.id, LedgerKind.wallet))));
     final points = ref.watch(balanceOfProvider((person.id, LedgerKind.points)));
-    // Orders are only counted as far back as this phone has them.
-    final reach =
-        person.createdAt.isBefore(DateTime(now.year, now.month, now.day - Engine.daysOnPhones))
-        ? 'Last ${Engine.daysOnPhones} days'
-        : null;
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      spacing: Gap.m,
-      children: [
-        // In pairs, or one of the four would stand alone on a wide screen.
-        TileGrid(
-          tiles: [
-            StatTile(
-              label: 'Orders',
-              icon: Icons.receipt_long_rounded,
-              figure: RollingNumber(value: facts.done, style: StatTile.figureStyle),
-              note: reach,
-            ),
-            StatTile(
-              label: 'Spent',
-              icon: Icons.payments_rounded,
-              figure: RollingMoney(value: whole(facts.spent), style: StatTile.figureStyle),
-              note: reach,
-            ),
-          ],
+    final style = numberStyle(32, color: context.pal.ink);
+    final sums = [
+      _Sum(
+        'Wallet',
+        icon: Icons.account_balance_wallet_rounded,
+        figure: RollingMoney(value: wallet, style: style),
+      ),
+      _Sum(
+        'Points',
+        icon: Icons.stars_rounded,
+        figure: RollingNumber(value: points, style: style),
+      ),
+    ];
+    return Panel(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        spacing: 18,
+        children: [
+          if (context.roomy)
+            Row(
+              spacing: Gap.l,
+              children: [for (final sum in sums) Expanded(child: sum)],
+            )
+          else
+            ...sums,
+          CapsuleButton(
+            label: 'Add credit',
+            icon: Icons.add_rounded,
+            tone: ButtonTone.soft,
+            onPressed: () => showCredit(context, person).ignore(),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// A large figure below its name. A long one gets smaller and is never cut.
+class _Sum extends StatelessWidget {
+  const _Sum(this.label, {required this.icon, required this.figure});
+
+  final String label;
+  final IconData icon;
+  final Widget figure;
+
+  @override
+  Widget build(BuildContext context) {
+    final pal = context.pal;
+    return MergeSemantics(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        spacing: Gap.xs,
+        children: [
+          Row(
+            spacing: 6,
+            children: [
+              Icon(icon, size: 18, color: pal.primaryText),
+              Flexible(
+                child: Text(label, style: context.text.bodyMedium!.copyWith(color: pal.muted)),
+              ),
+            ],
+          ),
+          FittedBox(fit: BoxFit.scaleDown, child: figure),
+        ],
+      ),
+    );
+  }
+}
+
+/// How a rider does, for whoever is asked about them.
+class _Work extends StatelessWidget {
+  const _Work(this.person, {required this.facts});
+
+  final AppUser person;
+  final PersonFacts facts;
+
+  @override
+  Widget build(BuildContext context) {
+    final onTime = facts.onTime, info = person.rider;
+    return TileGrid(
+      least: 94,
+      tiles: [
+        StatTile(
+          label: 'Trips',
+          icon: Icons.two_wheeler_rounded,
+          figure: RollingNumber(value: facts.done, style: StatTile.figureStyle),
         ),
-        TileGrid(
-          tiles: [
-            StatTile(
-              label: 'Wallet',
-              icon: Icons.account_balance_wallet_rounded,
-              figure: RollingMoney(value: wallet, style: StatTile.figureStyle),
-            ),
-            StatTile(
-              label: 'Points',
-              icon: Icons.stars_rounded,
-              figure: RollingNumber(value: points, style: StatTile.figureStyle),
-            ),
-          ],
+        StatTile(
+          label: 'On time',
+          icon: Icons.timer_rounded,
+          value: onTime == null ? '-' : '${(onTime * 100).round()}%',
         ),
-        CapsuleButton(
-          label: 'Add credit',
-          icon: Icons.add_rounded,
-          tone: ButtonTone.soft,
-          onPressed: () => showCredit(context, person).ignore(),
+        StatTile(
+          label: 'Rating',
+          icon: Icons.star_rounded,
+          value: (info?.ratingCount ?? 0) == 0 ? '-' : info!.rating.toStringAsFixed(1),
         ),
       ],
     );

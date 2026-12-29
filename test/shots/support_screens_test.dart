@@ -88,6 +88,13 @@ void main() {
       1,
     ),
     'orders': ((app) => app.go(Paths.supportOrders), 3),
+    'orders_done': (
+      (app) async {
+        await app.go(Paths.supportOrders);
+        await tap(app, 'Delivered');
+      },
+      1,
+    ),
     'orders_found': (
       (app) async {
         await app.go(Paths.supportOrders);

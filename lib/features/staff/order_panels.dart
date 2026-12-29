@@ -8,6 +8,7 @@ import '../../core/state/reads.dart';
 import '../common/order_parts.dart' show PayMethodWords;
 import '../common/order_words.dart' show rideShare;
 import 'figures.dart';
+import 'one_line.dart';
 import 'order_facts.dart' show paymentWords;
 import 'order_steps.dart' show customerOf;
 import 'refunds.dart';
@@ -110,7 +111,10 @@ class EndPanel extends StatelessWidget {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text(title, style: context.text.titleLarge),
+                    if (context.roomy)
+                      OneLine(title, style: context.text.titleLarge!)
+                    else
+                      Text(title, style: context.text.titleLarge),
                     Text(
                       dayTimeLabel(at, now),
                       style: context.text.bodyMedium!.copyWith(color: pal.muted),

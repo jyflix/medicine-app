@@ -12,7 +12,6 @@ import 'package:pharmacy/core/kit.dart';
 import 'package:pharmacy/core/state/reads.dart';
 import 'package:pharmacy/core/state/store.dart';
 import 'package:pharmacy/features/common/help_bag.dart' show whatComesNext;
-import 'package:pharmacy/features/common/order_parts.dart';
 import 'package:pharmacy/features/support/chat_view.dart';
 import 'package:pharmacy/features/support/chats.dart';
 import 'package:pharmacy/features/support/orders.dart';
@@ -23,6 +22,7 @@ import 'package:pharmacy/features/support/widgets/chat_bar.dart';
 import 'package:pharmacy/features/support/widgets/chat_marks.dart';
 import 'package:pharmacy/features/support/widgets/landing.dart';
 import 'package:pharmacy/features/support/widgets/linked_text.dart';
+import 'package:pharmacy/features/support/widgets/order_card.dart';
 import 'package:pharmacy/features/support/widgets/order_strip.dart';
 import 'package:pharmacy/features/support/widgets/product_card.dart';
 import 'package:pharmacy/features/support/widgets/read_mark.dart';
@@ -1425,10 +1425,10 @@ void main() {
       await unfold(app);
       await app.press(row('Credit the wallet'));
       await app.press(find.text('₹50'));
-      await app.press(find.textContaining(RegExp('^Credit ₹')));
+      await app.press(find.textContaining(RegExp('^Add ₹')));
       expect(app.shows('Please give a reason.'), isTrue);
       await app.press(find.text('Sorry for the delay'));
-      await app.press(find.textContaining(RegExp('^Credit ₹')));
+      await app.press(find.textContaining(RegExp('^Add ₹')));
       expect(balanceOf(app.all, who, LedgerKind.wallet), before + 5000);
     });
 
@@ -1484,12 +1484,11 @@ void main() {
       await unfold(app);
       await app.press(find.descendant(of: find.byType(OrderStrip), matching: find.text('P-1435')));
       expect(app.path, Paths.supportOrder(app.wrongItem.orderId!));
-      expect(find.text('Write to Harish'), findsNothing);
       expect(
-        tester.getSemantics(find.text('Answer Harish')).getSemanticsData().label,
-        'Answer Harish\nwaiting for 48 min',
+        tester.getSemantics(find.text('Reply')).getSemanticsData().label,
+        'Reply\nwaiting for 48 min',
       );
-      await app.press(find.text('Answer Harish'));
+      await app.press(find.text('Reply'));
       expect(app.path, Paths.supportTicket(app.wrongItem.id));
       await app.press(named('Back'));
       expect(app.path, Paths.supportHome, reason: 'it was the page below, not another one');
@@ -1497,12 +1496,12 @@ void main() {
 
       // From anywhere else it leads there just as well.
       await app.push(Paths.supportOrder(app.wrongItem.orderId!));
-      await app.press(find.text('Answer Harish'));
+      await app.press(find.text('Reply'));
       expect(app.path, Paths.supportTicket(app.wrongItem.id));
       await app.send('I am sorry about that.');
       await app.press(named('Back'));
-      expect(find.text('Write to Harish'), findsOne, reason: 'nobody waits any more');
-      await app.press(find.text('Write to Harish'));
+      expect(find.text('Reply'), findsNothing, reason: 'nobody waits any more');
+      await app.press(named(RegExp('^Message Harish Murthy')));
       expect(app.path, Paths.supportTicket(app.wrongItem.id), reason: 'it is not solved yet');
       expect(app.all.all(Col.threads), hasLength(threads));
     });
@@ -1827,7 +1826,8 @@ void main() {
 
   group('orders', () {
     List<String> numbers(WidgetTester tester) => [
-      for (final tile in tester.widgetList<OrderTile>(find.byType(OrderTile))) tile.order.number,
+      for (final card in tester.widgetList<SupportOrderCard>(find.byType(SupportOrderCard)))
+        card.order.number,
     ];
 
     test('what needs a look, and why', () {
@@ -1862,15 +1862,60 @@ void main() {
       tester,
     ) async {
       final app = await _support(tester, path: Paths.supportOrders);
-      expect(find.text('Needs a look'), findsOne);
+      expect(find.text('Needs attention'), findsOne);
+      expect(find.text('On track'), findsOne);
       expect(numbers(tester).first, 'P-1435', reason: 'there is a ticket about it');
       expect(app.shows('Wrong item in my bag'), isTrue);
       app.as(_farah, 'updateTicket', {'id': app.wrongItem.id, 'status': 'resolved'});
       await app.settle();
-      expect(find.text('Needs a look'), findsNothing);
-      expect(numbers(tester).first, isNot('P-1435'));
+      expect(find.text('Needs attention'), findsNothing);
+      expect(find.text('On track'), findsNothing, reason: 'there is nothing to tell it from');
+      expect(numbers(tester), isNot(contains('P-1435')));
       final desk = app.container.read(orderDeskProvider(now));
-      expect([...desk.open, ...desk.done].any((o) => o.isCounter), isFalse);
+      final all = [...desk.trouble, ...desk.open, ...desk.delivered, ...desk.cancelled];
+      expect(all.any((one) => one.order.isCounter), isFalse);
+    });
+
+    testWidgets('are sorted by how far they are', (tester) async {
+      final app = await _support(tester, path: Paths.supportOrders);
+      List<Order> shown() => [
+        for (final card in tester.widgetList<SupportOrderCard>(find.byType(SupportOrderCard)))
+          card.order,
+      ];
+      final open = app.all.all(Col.orders).where((o) => o.status.isOpen && !o.isCounter).length;
+      // The delivered one with a ticket is there as well.
+      expect(named('Open, ${open + 1}'), findsOne);
+
+      await app.press(tab('Late'));
+      expect(shown(), isEmpty);
+      expect(app.shows('No late orders'), isTrue);
+
+      await app.press(tab('Delivered'));
+      expect(shown(), isNotEmpty);
+      expect(shown().every((o) => o.status == OrderStatus.delivered), isTrue);
+      expect(app.shows('Today'), isTrue);
+      expect(app.shows('Wrong item in my bag'), isTrue, reason: 'its ticket is told here, too');
+
+      await app.press(tab('Cancelled'));
+      expect(shown(), isNotEmpty);
+      expect(shown().every((o) => o.status.isFailed), isTrue);
+    });
+
+    testWidgets('the late ones have a place of their own', (tester) async {
+      final app = await _support(
+        tester,
+        path: Paths.supportOrders,
+        prepare: (db) {
+          final o = db.all(Col.orders).firstWhere((o) => o.status == OrderStatus.packed);
+          final end = now.subtract(const Duration(minutes: 7));
+          final slot = o.slot!.copyWith(start: end.subtract(const Duration(minutes: 30)), end: end);
+          db.put(Col.orders, o.copyWith(slot: () => slot));
+        },
+      );
+      expect(app.shows('7 min late'), isTrue);
+      expect(numbers(tester).first, app.late.number, reason: 'nothing is worse than that');
+      await app.press(tab('Late'));
+      expect(numbers(tester), [app.late.number]);
     });
 
     testWidgets('say so while there are none', (tester) async {
@@ -1883,8 +1928,15 @@ void main() {
           }
         },
       );
-      expect(app.shows('No orders yet'), isTrue);
-      expect(app.shows('Nothing open right now'), isTrue);
+      for (final (filter, words) in [
+        ('Open', 'No open orders'),
+        ('Late', 'No late orders'),
+        ('Delivered', 'No delivered orders'),
+        ('Cancelled', 'No cancelled orders'),
+      ]) {
+        await app.press(tab(filter));
+        expect(app.shows(words), isTrue);
+      }
     });
 
     testWidgets('can be found by number, name and phone', (tester) async {
@@ -1897,13 +1949,13 @@ void main() {
       await look('1440');
       expect(numbers(tester), ['P-1440']);
       await look('lalitha');
-      final first = tester.widgetList<OrderTile>(find.byType(OrderTile)).first.order;
+      final first = tester.widgetList<SupportOrderCard>(find.byType(SupportOrderCard)).first.order;
       expect(first.customer.id, 'usr_lalitha');
       expect(first.status.isOpen, isTrue, reason: 'the open one is what it is about');
       await look(app.all.get(Col.users, _ananya).phone);
       expect(numbers(tester).first, 'P-1440');
       await look('xyzzy');
-      expect(app.shows('No order matches that'), isTrue);
+      expect(app.shows('No results'), isTrue);
     });
 
     testWidgets('an order shows where it is, who has it and what is in it', (tester) async {
@@ -1913,29 +1965,34 @@ void main() {
       expect(find.byType(LiveMap), findsOne);
       expect(app.shows('On the way with Kiran'), isTrue);
       expect(named('Call Ananya Rao'), findsOne);
+      expect(named(RegExp('^Call Kiran')), findsOne);
       final seen = StringBuffer(app.words);
       for (var i = 0; i < 4; i++) {
         await tester.dragFrom(const Offset(195, 600), const Offset(0, -420));
         await app.settle(400);
         seen.write(app.words);
       }
-      expect('$seen', contains('What happened'));
+      expect('$seen', contains('Order updates'));
       expect('$seen', contains(order.lines.first.name));
       for (final secret in [order.deliveryCode, order.pickupCode]) {
         expect(secret, isNotEmpty);
         expect('$seen', isNot(contains(secret)));
       }
 
-      await app.press(find.text('Write to Ananya'));
-      expect(app.path, Paths.chat(app.orderChat.id));
-      expect(app.shows('Ananya Rao'), isTrue);
+      await tester.fling(find.byType(CustomScrollView).last, const Offset(0, 3000), 5000);
+      await app.settle(1500);
+      for (final who in ['Ananya', 'Kiran']) {
+        await app.press(named(RegExp('^Message $who')));
+        expect(app.path, Paths.chat(app.orderChat.id), reason: 'both of them read it');
+        await app.press(named('Back'));
+      }
     });
 
     testWidgets('a chat begins with the first word about an order', (tester) async {
       final app = await _support(tester);
       final order = app.late;
       await app.push(Paths.supportOrder(order.id));
-      await app.press(find.textContaining('Write to '));
+      await app.press(named(RegExp('^Message ')));
       expect(app.shows('No messages yet'), isTrue);
       await app.send('A rider will collect it in a minute.');
       final chat = app.all.all(Col.threads).firstWhere((t) => t.orderId == order.id);
@@ -1953,21 +2010,21 @@ void main() {
       final order = app.all.get(Col.orders, id);
       expect(order.refunded, order.bill.total);
       expect(find.text('Refund'), findsNothing);
-      expect(find.text('Answer Harish'), findsOne, reason: 'money alone is no answer');
+      expect(find.text('Reply'), findsOne, reason: 'money alone is no answer');
     });
 
     testWidgets('a sale at the counter stays there, with the name of the patient', (tester) async {
       final app = await _support(tester);
       final sale = app.all.all(Col.orders).firstWhere((o) => o.isCounter);
       await app.push(Paths.supportOrder(sale.id));
-      expect(app.shows('This order is not here'), isTrue);
+      expect(app.shows('Order not found'), isTrue);
     });
 
     testWidgets('an unknown order leads back to the list', (tester) async {
       final app = await _support(tester);
       await app.push(Paths.supportOrder('nope'));
-      expect(app.shows('This order is not here'), isTrue);
-      await app.press(find.text('See all orders'));
+      expect(app.shows('Order not found'), isTrue);
+      await app.press(find.text('All orders'));
       expect(app.path, Paths.supportOrders);
     });
   });
@@ -1975,10 +2032,10 @@ void main() {
   group('people', () {
     testWidgets('who waits for something comes first', (tester) async {
       final app = await _support(tester, path: Paths.supportPeople);
-      expect(app.shows('Waiting for something'), isTrue);
+      expect(app.shows('Active'), isTrue);
       expect(row('Harish Murthy'), findsOne);
       expect(app.shows('Wrong item in my bag'), isTrue);
-      expect(app.shows('Rider'), isTrue, reason: 'a rider asked, too');
+      expect(row('Faizan Ahmed'), findsOne, reason: 'a rider asked, too');
     });
 
     testWidgets('can be found by name and by phone number', (tester) async {
@@ -1992,9 +2049,9 @@ void main() {
       expect(row('Santhosh Naik'), findsOne, reason: 'riders call as well');
       await tester.enterText(find.byType(TextField), 'xyzzy');
       await app.settle();
-      expect(app.shows('Nobody matches "xyzzy"'), isTrue);
+      expect(app.shows('No results'), isTrue);
       await app.press(find.text('Clear search'));
-      expect(app.shows('Waiting for something'), isTrue);
+      expect(app.shows('Active'), isTrue);
     });
 
     testWidgets('one page has their tickets, orders and money', (tester) async {
@@ -2005,11 +2062,11 @@ void main() {
       await app.press(row('One strip is missing'));
       expect(app.path, Paths.supportTicket(app.ticket('One strip is missing').id));
       await app.press(named('Back'));
-      await app.reveal(find.text('Wallet and points'));
+      await app.reveal(find.text('Transactions'));
       await app.reveal(find.textContaining('Refund'));
       await app.reveal(tab('Points'));
       await app.press(tab('Points'));
-      expect(app.shows('Nothing has gone in or out'), isFalse);
+      expect(app.shows('No transactions yet'), isFalse);
     });
 
     testWidgets('many tickets fold up, the solved ones last', (tester) async {
@@ -2024,8 +2081,10 @@ void main() {
       await app.push(Paths.supportPerson(_ananya));
       expect(row('Question 1'), findsOne);
       expect(row('One strip is missing'), findsNothing);
+      await app.reveal(row('Show all 5'));
       await app.press(row('Show all 5'));
       expect(row('One strip is missing'), findsOne);
+      await app.reveal(row('Show less'));
       await app.press(row('Show less'));
       expect(row('One strip is missing'), findsNothing);
     });
@@ -2033,10 +2092,10 @@ void main() {
     testWidgets('the wallet can be topped up from there', (tester) async {
       final app = await _support(tester);
       await app.push(Paths.supportPerson(_harish));
-      await app.press(find.text('Credit the wallet'));
+      await app.press(find.text('Add credit'));
       await app.press(find.text('₹100'));
       await app.press(find.text('Sorry for the mistake'));
-      await app.press(find.textContaining(RegExp('^Credit ₹')));
+      await app.press(find.textContaining(RegExp('^Add ₹')));
       expect(balanceOf(app.all, _harish, LedgerKind.wallet), 10000);
       final entry = app.all.all(Col.ledger).lastWhere((e) => e.userId == _harish);
       expect(entry.title, contains('Sorry for the mistake'));
@@ -2045,8 +2104,9 @@ void main() {
     testWidgets('a rider has deliveries and no wallet', (tester) async {
       final app = await _support(tester);
       await app.push(Paths.supportPerson('usr_santhosh'));
-      expect(app.shows('Deliveries'), isTrue);
-      expect(find.text('Credit the wallet'), findsNothing);
+      expect(app.shows('Trips'), isTrue);
+      expect(app.shows('On time'), isTrue);
+      expect(find.text('Add credit'), findsNothing);
       expect(find.text('Call Santhosh'), findsOne);
     });
 
@@ -2055,8 +2115,8 @@ void main() {
       await app.push(Paths.supportPerson(_harish));
       app.as(_harish, 'deleteAccount', {'password': demoPassword});
       await app.settle();
-      expect(app.shows('This account is gone'), isTrue);
-      await app.press(find.text('See all customers'));
+      expect(app.shows('Account not found'), isTrue);
+      await app.press(find.text('All customers'));
       expect(app.path, Paths.supportPeople);
     });
   });
@@ -2071,6 +2131,7 @@ void main() {
       );
       expect(day().answered, 1);
       expect(day().firstReply, const Duration(minutes: 40));
+      expect(app.shows('First\u00A0reply'), isTrue);
       expect(app.shows('40 min'), isTrue);
       app.write(_farah, app.wrongItem, 'I am sorry about that.');
       app.as(_farah, 'updateTicket', {
@@ -2095,6 +2156,9 @@ void main() {
         app.router.pop();
         await app.settle();
       }
+      await app.press(row('Help'));
+      expect(row('Call pharmacy'), findsOne);
+      expect(app.path, Paths.supportAccount);
     });
 
     for (final (how, taps) in [

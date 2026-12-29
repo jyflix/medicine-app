@@ -14,7 +14,9 @@ import '../staff/order_panels.dart';
 import '../staff/pulse.dart';
 import '../staff/refund_sheet.dart';
 import '../staff/section.dart';
+import '../staff/words.dart' show placedWords;
 import 'tickets.dart';
+import 'widgets/ticket_row.dart';
 
 /// Everything about one order that helps to answer a question about it: where it is, who has
 /// it, what was in it and where the money went.
@@ -44,34 +46,37 @@ class _SupportOrderScreenState extends ConsumerState<SupportOrderScreen> with Mi
       );
     }
     final onRoad = order.status == OrderStatus.pickedUp || order.status == OrderStatus.arrived;
-    final solved = [
-      for (final t in ref.watch(ticketsByStatusProvider)[TicketStatus.resolved]!)
-        if (t.orderId == order.id) t,
-    ];
+    final asked = ref.watch(askedAboutProvider)[order.id];
+    final tickets = unsolvedFirst(ref.watch(deskProvider).where((t) => t.orderId == order.id));
     return AppPage(
       title: order.number,
+      subtitle: placedWords(order, now),
       hero: Unfold(child: onRoad && order.address != null ? _Road(order) : null),
-      bottom: _Next(order),
+      bottom: _next(order, asked),
       children: [
         if (order.status.isOpen) ProgressPanel(order, now: now) else EndPanel(order, now: now),
-        // One that is not solved is behind the button below.
-        if (solved.isNotEmpty)
-          PanelGroup(
-            children: [
-              for (final t in solved)
-                PanelRow(
-                  key: ValueKey(t.id),
-                  icon: Icons.forum_rounded,
-                  title: t.subject,
-                  trailing: const Tag('Solved', tone: Tone.good),
-                  onTap: () => context.push<void>(Paths.supportTicket(t.id)).ignore(),
-                ),
-            ],
-          ),
-        _People(order),
+        _People(order, asked: asked),
         if (order.customerNote.isNotEmpty) CustomerNote(order),
+        if (tickets.isNotEmpty)
+          Section(
+            'Tickets',
+            child: PanelGroup(
+              children: [
+                for (final t in tickets)
+                  TicketRow(
+                    t,
+                    key: ValueKey(t.id),
+                    now: now,
+                    onTap: t.id == asked?.id ? () => _write(context, ref, order) : null,
+                  ),
+              ],
+            ),
+          ),
         Section('Items', child: OrderLinesPanel(lines: order.lines)),
-        BillPanel(bill: order.bill, refunded: order.refunded),
+        Section(
+          'Bill',
+          child: BillPanel(bill: order.bill, refunded: order.refunded),
+        ),
         Section(
           'Order updates',
           child: Panel(
@@ -81,40 +86,26 @@ class _SupportOrderScreenState extends ConsumerState<SupportOrderScreen> with Mi
       ],
     );
   }
-}
 
-/// What support does with an order: write to whoever it is for, and give money back. Somebody
-/// without an account cannot read a message, so they get a call.
-class _Next extends ConsumerWidget {
-  const _Next(this.order);
-
-  final Order order;
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final phone = order.customer.phone;
-    final write = order.hasAccount
-        ? WriteButton(order)
-        : phone.isEmpty
+  /// What support does with an order: answer whoever waits for it, and give money back.
+  Widget? _next(Order order, ChatThread? asked) {
+    final refund = order.refundWays(ref.watch(roleProvider) ?? Role.support).isEmpty
         ? null
         : CapsuleButton(
-            label: 'Call',
-            icon: Icons.call_rounded,
-            celebrate: false,
-            onPressed: () => Launch.call(context, phone),
+            label: 'Refund',
+            icon: Icons.undo_rounded,
+            tone: ButtonTone.soft,
+            onPressed: () => showRefund(context, order).ignore(),
           );
-    if (order.refundWays(ref.watch(roleProvider) ?? Role.support).isEmpty) {
-      return write ?? const SizedBox.shrink();
-    }
-    final refund = CapsuleButton(
-      label: 'Refund',
-      icon: Icons.undo_rounded,
-      tone: ButtonTone.soft,
-      onPressed: () => showRefund(context, order).ignore(),
-    );
-    return ButtonRow(least: 240, buttons: [(1, refund), if (write != null) (1, write)]);
+    if (asked?.waitingSince == null) return refund;
+    final reply = WriteButton(order);
+    return refund == null ? reply : ButtonRow(least: 240, buttons: [(1, refund), (1, reply)]);
   }
 }
+
+/// Opens what the customer of [order] asked about it, or the chat of the order.
+void _write(BuildContext context, WidgetRef ref, Order order) =>
+    attempt(context, () => openConversation(context, ref, order)).ignore();
 
 /// Where the rider is, which is what most people ask.
 class _Road extends ConsumerWidget {
@@ -136,33 +127,60 @@ class _Road extends ConsumerWidget {
   );
 }
 
-/// Who is involved. A tap opens their page, and everybody can be called from here.
+/// Who is involved. A tap opens their page, and everybody can be called and written to from here.
 class _People extends ConsumerWidget {
-  const _People(this.order);
+  const _People(this.order, {required this.asked});
 
   final Order order;
 
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    return PanelGroup(
-      children: [
-        _person(context, ref, order.customer, 'Customer'),
-        if (order.rider case final rider?)
-          _person(context, ref, rider, 'Rider')
-        else if (order.status.isOpen)
-          const PanelRow(icon: Icons.two_wheeler_rounded, title: 'No rider yet'),
-        if (order.address case final address?) AddressRow(address: address),
-      ],
-    );
-  }
+  /// The ticket about it that is not solved.
+  final ChatThread? asked;
 
-  Widget _person(BuildContext context, WidgetRef ref, Contact who, String what) {
+  @override
+  Widget build(BuildContext context, WidgetRef ref) => PanelGroup(
+    children: [
+      _person(
+        context,
+        ref,
+        order.customer,
+        'Customer',
+        // Somebody without an account cannot read a message.
+        onChat: order.hasAccount ? () => _write(context, ref, order) : null,
+        waiting: asked?.waitingSince != null,
+      ),
+      if (order.rider case final rider?)
+        _person(
+          context,
+          ref,
+          rider,
+          'Rider',
+          // They read the chat of an order for as long as they have it.
+          onChat: order.status.isOpen && order.hasAccount
+              ? () => openOrderChat(context, ref, order.id).ignore()
+              : null,
+        )
+      else if (order.status.isOpen)
+        const PanelRow(icon: Icons.two_wheeler_rounded, title: 'No rider yet'),
+      if (order.address case final address?) AddressRow(address: address),
+    ],
+  );
+
+  Widget _person(
+    BuildContext context,
+    WidgetRef ref,
+    Contact who,
+    String what, {
+    VoidCallback? onChat,
+    bool waiting = false,
+  }) {
     final account = ref.row(Col.users, who.id);
     // The number is on the order. If it is missing there, the account may have it.
     final phone = who.phone.isEmpty ? account?.phone ?? '' : who.phone;
     return ContactRow(
       contact: Contact(id: who.id, name: who.name, phone: phone),
       what: what,
+      onChat: onChat,
+      chatBadge: waiting ? 1 : 0,
       onTap: account == null
           ? null
           : () => context.push<void>(Paths.supportPerson(who.id)).ignore(),

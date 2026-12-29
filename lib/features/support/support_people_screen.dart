@@ -9,6 +9,7 @@ import '../staff/people_views.dart' show matchesPerson;
 import '../staff/row_face.dart';
 import '../staff/words.dart';
 import 'people.dart';
+import 'tickets.dart';
 
 /// Finds a customer while they are on the phone. Whoever waits for something comes first.
 class SupportPeopleScreen extends ConsumerStatefulWidget {
@@ -67,7 +68,7 @@ class _SupportPeopleScreenState extends ConsumerState<SupportPeopleScreen> {
                 child: EmptyState(
                   art: const Spot(SpotKind.search),
                   title: 'No results',
-                  body: 'Try a name or a phone number',
+                  body: 'Try a name or phone',
                   action: 'Clear search',
                   onAction: _clear,
                 ),
@@ -122,21 +123,22 @@ class _People extends ConsumerWidget {
             itemCount: people.length,
             separatorBuilder: (_, _) => const Divider(indent: 18, endIndent: 18),
             itemBuilder: (context, i) {
-              final u = people[i], order = open[u.id];
+              final u = people[i], ticket = asking[u.id]?.first;
+              final order = ticket == null ? open[u.id] : null;
               final what = !busy
                   ? null
-                  : asking[u.id]?.first.subject ??
-                        (order == null ? null : asLine(whereabouts(order)));
+                  : ticket?.subject ?? (order == null ? null : asLine(whereabouts(order)));
               return PanelRow(
                 key: ValueKey(u.id),
                 leading: rowFace(context, name: u.name, tint: u.tint, online: u.rider?.online),
                 title: u.name,
-                subtitle: [
-                  if (u.role != Role.customer) u.role.label,
-                  what ?? phoneLabel(u.phone),
-                ].join(', '),
+                subtitle:
+                    what ??
+                    [if (u.role != Role.customer) u.role.label, phoneLabel(u.phone)].join(', '),
                 trailing: u.status == UserStatus.blocked
                     ? const Tag('Blocked', tone: Tone.bad)
+                    : busy
+                    ? _sign(context, ticket, order)
                     : null,
                 onTap: () => context.push<void>(Paths.supportPerson(u.id)).ignore(),
               );
@@ -144,6 +146,19 @@ class _People extends ConsumerWidget {
           ),
         ),
       ),
+    );
+  }
+
+  /// Tells tickets and orders apart at a glance, and those who wait for an answer from the rest.
+  Widget? _sign(BuildContext context, ChatThread? ticket, Order? order) {
+    final pal = context.pal, waits = ticket?.waitingSince != null;
+    final icon = ticket == null ? order?.status.icon : Icons.forum_rounded;
+    if (icon == null) return null;
+    return IconWell(
+      icon,
+      size: 36,
+      color: waits ? pal.warnSoft : null,
+      ink: waits ? pal.warn : null,
     );
   }
 }

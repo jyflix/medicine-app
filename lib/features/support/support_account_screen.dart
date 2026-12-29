@@ -40,6 +40,11 @@ class _SupportAccountScreenState extends ConsumerState<SupportAccountScreen> wit
                 title: 'Settings',
                 onTap: () => context.push<void>(Paths.settings).ignore(),
               ),
+              PanelRow(
+                icon: Icons.support_agent_rounded,
+                title: 'Help',
+                onTap: () => _help(context, ref).ignore(),
+              ),
             ],
           ),
         ),
@@ -57,6 +62,37 @@ class _SupportAccountScreenState extends ConsumerState<SupportAccountScreen> wit
       ],
     );
   }
+}
+
+/// Whoever helps everybody else asks the pharmacy itself.
+Future<void> _help(BuildContext context, WidgetRef ref) {
+  final shop = ref.read(shopProvider);
+  return showAppSheet<void>(
+    context,
+    title: 'Help',
+    builder: (context) => PanelGroup(
+      children: [
+        if (shop.phone.isNotEmpty)
+          PanelRow(
+            icon: Icons.call_rounded,
+            title: 'Call pharmacy',
+            onTap: () => Launch.call(context, shop.phone).ignore(),
+          ),
+        if (shop.whatsapp.isNotEmpty)
+          PanelRow(
+            icon: Icons.chat_rounded,
+            title: 'WhatsApp',
+            onTap: () => Launch.whatsapp(context, shop.whatsapp).ignore(),
+          ),
+        if (shop.email.isNotEmpty)
+          PanelRow(
+            icon: Icons.mail_rounded,
+            title: 'Email',
+            onTap: () => Launch.email(context, shop.email).ignore(),
+          ),
+      ],
+    ),
+  );
 }
 
 class _Person extends StatelessWidget {
@@ -113,7 +149,7 @@ class _Day extends StatelessWidget {
         SectionTitle(dayLabel(now, now)),
         const SizedBox(height: Gap.m),
         TileGrid(
-          least: 100,
+          least: 94,
           tiles: [
             StatTile(
               label: 'Answered',
@@ -126,7 +162,8 @@ class _Day extends StatelessWidget {
               figure: RollingNumber(value: day.solved, style: StatTile.figureStyle),
             ),
             StatTile(
-              label: 'Avg wait',
+              // Tied together, so that it gets smaller on a narrow tile and stays on one line.
+              label: 'First\u00A0reply',
               icon: Icons.timer_rounded,
               value: first == null ? '-' : spanLabel(first),
             ),

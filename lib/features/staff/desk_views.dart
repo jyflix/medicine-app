@@ -97,9 +97,13 @@ class WriteButton extends ConsumerWidget {
                 onPressed: () => openConversation(context, ref, order),
               ),
               PositionedDirectional(
-                top: -11,
+                top: 0,
                 end: 18,
-                child: IgnorePointer(child: WaitingPill(waited)),
+                // More than half of it is above the edge at every size of text, clear of the words.
+                child: FractionalTranslation(
+                  translation: const Offset(0, -0.6),
+                  child: IgnorePointer(child: WaitingPill(waited)),
+                ),
               ),
             ],
           ),

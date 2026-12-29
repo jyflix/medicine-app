@@ -43,26 +43,51 @@ List<Trouble> troubleWith(Order order, {required DateTime now, ChatThread? asked
   ];
 }
 
-/// The orders page, from what needs a look down to what is long over.
-typedef OrderDesk = ({
-  List<({Order order, List<Trouble> troubles})> trouble,
-  List<Order> open,
+/// An order, and what is wrong with it.
+typedef OrderCase = ({Order order, List<Trouble> troubles});
 
-  /// Finished orders, newest first.
-  List<Order> done,
+/// Which orders the page shows.
+enum OrderFilter {
+  open('Open'),
+  late('Late'),
+  delivered('Delivered'),
+  cancelled('Cancelled');
+
+  const OrderFilter(this.label);
+
+  final String label;
+}
+
+/// The orders page, sorted out for its filters.
+typedef OrderDesk = ({
+  /// What needs a look, the worst first. It may be over, with a ticket that is not solved.
+  List<OrderCase> trouble,
+
+  /// The other open ones.
+  List<OrderCase> open,
+
+  /// Those of both that are late.
+  List<OrderCase> late,
+
+  /// Finished ones, newest first. Cancelled are also those that came back.
+  List<OrderCase> delivered,
+  List<OrderCase> cancelled,
 });
 
 /// Every order in its place on the [OrderDesk]. The key is the time, to the minute.
 final orderDeskProvider = Provider.autoDispose.family<OrderDesk, DateTime>((ref, now) {
   final asked = ref.watch(askedAboutProvider);
-  final trouble = <({Order order, List<Trouble> troubles})>[];
-  final open = <Order>[], done = <Order>[];
+  final trouble = <OrderCase>[], open = <OrderCase>[];
+  final delivered = <OrderCase>[], cancelled = <OrderCase>[];
   for (final o in ref.watch(everyOrderProvider)) {
-    final troubles = troubleWith(o, now: now, asked: asked[o.id]);
-    if (troubles.isNotEmpty) {
-      trouble.add((order: o, troubles: troubles));
-    } else {
-      (o.status.isOpen ? open : done).add(o);
+    final one = (order: o, troubles: troubleWith(o, now: now, asked: asked[o.id]));
+    if (one.troubles.isNotEmpty) trouble.add(one);
+    if (o.status.isFailed) {
+      cancelled.add(one);
+    } else if (!o.status.isOpen) {
+      delivered.add(one);
+    } else if (one.troubles.isEmpty) {
+      open.add(one);
     }
   }
   int weight(List<Trouble> t) => t.first.tone.index;
@@ -70,7 +95,13 @@ final orderDeskProvider = Provider.autoDispose.family<OrderDesk, DateTime>((ref,
     final worse = weight(b.troubles) - weight(a.troubles);
     return worse != 0 ? worse : a.order.createdAt.compareTo(b.order.createdAt);
   });
-  return (trouble: trouble, open: open, done: done);
+  return (
+    trouble: trouble,
+    open: open,
+    late: [...trouble.where((one) => one.order.status.isOpen && one.order.lateBy(now))],
+    delivered: delivered,
+    cancelled: cancelled,
+  );
 });
 
 /// Orders that match what was typed, those that are not over yet first.
