@@ -12,6 +12,8 @@ import 'tickets.dart';
 import 'widgets/about_strips.dart';
 import 'widgets/chat_bar.dart';
 import 'widgets/help_panel.dart';
+import 'widgets/quick_replies.dart';
+import 'writing.dart';
 
 /// One request for help: the conversation, and everything needed to help without leaving it.
 /// Support works here, and so do the admins of a pharmacy that has nobody for support. The
@@ -30,9 +32,8 @@ class TicketScreen extends ConsumerWidget {
         children: [
           EmptyState(
             art: const Spot(SpotKind.messages),
-            title: 'This ticket is gone',
-            body: 'The customer may have closed the account.',
-            action: me.role == Role.support ? 'See all tickets' : 'Go to the start',
+            title: 'Ticket not found',
+            action: me.role == Role.support ? 'All tickets' : 'Home',
             onAction: () => context.go(Paths.homeOf(me.role)),
           ),
         ],
@@ -46,6 +47,7 @@ class TicketScreen extends ConsumerWidget {
       after: id,
       me: me.id,
     );
+    final writer = ref.watch(writerProvider(id));
     // Once they have an answer, or wait for somebody else's, there is somebody who waits longer.
     final done = solved || !ticket.isFor(me) || ticket.last?.senderId != ticket.customerId;
     return Scaffold(
@@ -66,18 +68,39 @@ class TicketScreen extends ConsumerWidget {
                   : AboutStrips.isUseful(ref, ticket)
                   ? (_) => AboutStrips(ticket, role: me.role)
                   : null,
-              next: !done || next == null
-                  ? null
-                  : (
-                      label: 'Next: ${firstNameOf(next.customerName)}',
-                      onTap: () => context.pushReplacement(ticketPath(me.role, next.id)),
-                    ),
+              actions: [
+                if (done && next != null)
+                  ChatAction(
+                    'Next: ${firstNameOf(next.customerName)}',
+                    icon: Icons.arrow_forward_rounded,
+                    main: true,
+                    onTap: () => context.pushReplacement(ticketPath(me.role, next.id)),
+                  ),
+                // The conversation shows that it is solved, with the way back.
+                solved
+                    ? ChatAction(
+                        'Reopen ticket',
+                        icon: Icons.replay_rounded,
+                        onTap: () => TicketHand.of(context, ref).reopen(ticket, quiet: true),
+                      )
+                    : ChatAction(
+                        'Mark as solved',
+                        icon: Icons.check_rounded,
+                        good: true,
+                        onTap: () => TicketHand.of(context, ref).solve(ticket, quiet: true),
+                      ),
+              ],
             ),
           ),
           ChatBar(
             title: ticket.customerName,
             short: name,
-            subtitle: ticket.subject,
+            // What it is about stands right below, except for the shop, which has only a strip with
+            // the medicine there.
+            subtitle: me.role == Role.shopkeeper && ref.row(Col.products, ticket.productId) == null
+                ? ticket.subject
+                : (asker?.role ?? Role.customer).label,
+            typing: writer == null ? null : typingWords(ticket, writer, named: Role.customer),
             face: TicketFace(ticket, size: 42),
             onTitle: asker == null || me.role == Role.shopkeeper
                 ? null
@@ -90,17 +113,6 @@ class TicketScreen extends ConsumerWidget {
                   label: 'Call $name',
                   onTap: () => Launch.call(context, phone),
                 ),
-              RoundButton(
-                icon: solved ? Icons.replay_rounded : Icons.check_rounded,
-                label: solved ? 'Open it again' : 'Mark as solved',
-                color: solved ? null : context.pal.good,
-                ink: solved ? null : context.pal.surface,
-                onTap: () {
-                  final hand = TicketHand.of(context, ref);
-                  // The conversation shows it, with the way back.
-                  solved ? hand.reopen(ticket, quiet: true) : hand.solve(ticket, quiet: true);
-                },
-              ),
             ],
           ),
         ],

@@ -2,33 +2,41 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../../core/kit.dart';
 
-/// Words that people often need, in a row above the field. A tap puts them into the field,
-/// where they can still be changed.
+/// Something to do with a conversation. The [main] one goes on to somebody else, and a [good] one
+/// brings this conversation to an end.
+@immutable
+final class ChatAction {
+  const ChatAction(
+    this.label, {
+    required this.icon,
+    required this.onTap,
+    this.main = false,
+    this.good = false,
+  });
+
+  final String label;
+  final IconData icon;
+  final VoidCallback? onTap;
+  final bool main, good;
+}
+
+/// A row above the field: first what there is to do, then words that people often need. A tap on
+/// those puts them into the field, where they can still be changed.
 class QuickReplies extends StatelessWidget {
   const QuickReplies({
     super.key,
+    this.actions = const [],
     required this.replies,
     required this.onPick,
     required this.side,
-    this.onMore,
-    this.show,
-    this.next,
   });
 
+  final List<ChatAction> actions;
   final List<String> replies;
   final ValueChanged<String> onPick;
 
   /// The page margin. The row runs out to the edge of the screen when it is long.
   final double side;
-
-  /// Opens the whole collection, for those who have one.
-  final VoidCallback? onMore;
-
-  /// Answers with something from the shelf.
-  final ({String label, VoidCallback onTap})? show;
-
-  /// Goes on to somebody else. Comes first and stands out.
-  final ({String label, VoidCallback onTap})? next;
 
   @override
   Widget build(BuildContext context) => SingleChildScrollView(
@@ -37,78 +45,79 @@ class QuickReplies extends StatelessWidget {
     child: Row(
       spacing: Gap.s,
       children: [
-        if (next case final next?)
-          ReplyChip(
-            label: next.label,
-            icon: Icons.arrow_forward_rounded,
-            onTap: next.onTap,
-            color: context.pal.primary,
-            ink: context.pal.onPrimary,
-          ),
-        if (onMore != null)
-          ReplyChip(
-            label: 'Saved replies',
-            icon: Icons.bookmarks_outlined,
-            onTap: onMore!,
-            color: context.pal.soft,
-            ink: context.pal.onSoft,
-          ),
-        if (show case final show?)
-          ReplyChip(
-            label: show.label,
-            hint: 'Opens the shelf',
-            icon: Icons.medication_rounded,
-            onTap: show.onTap,
-            color: context.pal.soft,
-            ink: context.pal.onSoft,
-          ),
+        for (final action in actions) ChatChip(action),
         for (final words in replies)
-          ReplyChip(label: words, hint: 'Puts it into the message', onTap: () => onPick(words)),
+          _Chip(
+            words,
+            hint: 'Puts it into the message',
+            back: context.pal.surface,
+            edge: context.pal.line,
+            ink: context.pal.ink,
+            onTap: () => onPick(words),
+          ),
       ],
     ),
   );
 }
 
-/// One of the capsules above the field.
-class ReplyChip extends StatelessWidget {
-  const ReplyChip({
-    super.key,
-    required this.label,
-    required this.onTap,
-    this.icon,
-    this.hint,
-    this.color,
-    this.ink,
-  });
+/// A [ChatAction] as a capsule.
+class ChatChip extends StatelessWidget {
+  const ChatChip(this.action, {super.key});
 
-  final String label;
-  final String? hint;
-  final IconData? icon;
-  final VoidCallback? onTap;
-
-  /// Plain chips are white with a thin line around them.
-  final Color? color, ink;
+  final ChatAction action;
 
   @override
   Widget build(BuildContext context) {
-    final pal = context.pal, ink = this.ink ?? pal.ink;
-    return Pressable(
-      onTap: onTap,
-      label: label,
-      hint: hint,
-      depth: 0.94,
-      shape: const StadiumBorder(),
-      child: Container(
-        constraints: const BoxConstraints(minHeight: 48),
-        alignment: Alignment.center,
-        padding: const EdgeInsets.symmetric(vertical: 4),
-        child: DecoratedBox(
-          decoration: ShapeDecoration(
-            color: color ?? pal.surface,
-            shape: StadiumBorder(side: BorderSide(color: color ?? pal.line)),
-          ),
+    final ChatAction(:label, :icon, :onTap, :main, :good) = action;
+    final pal = context.pal;
+    final (back, ink) = main
+        ? (pal.primary, pal.onPrimary)
+        : good
+        ? (pal.goodSoft, pal.good)
+        : (pal.soft, pal.onSoft);
+    return _Chip(label, icon: icon, back: back, ink: ink, onTap: onTap);
+  }
+}
+
+class _Chip extends StatelessWidget {
+  const _Chip(
+    this.label, {
+    this.icon,
+    this.hint,
+    required this.back,
+    this.edge,
+    required this.ink,
+    required this.onTap,
+  });
+
+  final String label;
+  final IconData? icon;
+  final String? hint;
+  final Color back, ink;
+
+  /// The thin line around it. Null when there is none.
+  final Color? edge;
+  final VoidCallback? onTap;
+
+  @override
+  Widget build(BuildContext context) => Pressable(
+    onTap: onTap,
+    label: label,
+    hint: hint,
+    depth: 0.94,
+    shape: const StadiumBorder(),
+    child: Padding(
+      // Looks 38 high and is as easy to hit as anything else.
+      padding: const EdgeInsets.symmetric(vertical: 5),
+      child: DecoratedBox(
+        decoration: ShapeDecoration(
+          color: back,
+          shape: StadiumBorder(side: BorderSide(color: edge ?? back)),
+        ),
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(minHeight: 38),
           child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 15, vertical: 10),
+            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
             child: Row(
               mainAxisSize: MainAxisSize.min,
               spacing: 6,
@@ -120,6 +129,6 @@ class ReplyChip extends StatelessWidget {
           ),
         ),
       ),
-    );
-  }
+    ),
+  );
 }

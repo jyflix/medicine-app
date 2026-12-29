@@ -11,13 +11,14 @@ class TypingCapsule extends StatelessWidget {
   /// The colours of whoever is writing.
   final Pal pal;
 
-  /// The capsule and the space above it.
   static const size = Size(76, 44);
-  static const above = Gap.m;
+
+  /// The space above it, and the height it takes in a conversation together with that.
+  static const above = Gap.m, room = 44 + above;
 
   @override
   Widget build(BuildContext context) => Semantics(
-    label: 'Writing an answer',
+    label: 'Typing',
     liveRegion: true,
     child: DecoratedBox(
       decoration: ShapeDecoration(shape: const StadiumBorder(), color: pal.soft),

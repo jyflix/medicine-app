@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
@@ -215,6 +216,116 @@ void main() {
     // Nothing that ends may be awaited in pretend time.
     feed.cancel().ignore();
     backend.dispose().ignore();
+  });
+
+  group('who is writing', () {
+    Future<ChatThread> ask(LocalBackend backend) =>
+        backend.openTicket(subject: 'A question', topic: 'Delivery', text: 'Can you help me?');
+
+    testWidgets('stops when the app is put away, and begins again afterwards', (tester) async {
+      final world = buildDemoWorld(now);
+      final backend = LocalBackend.inMemory(world.db, world.vault, clock: () => now);
+      Future<void> pass(int seconds) async {
+        for (var s = 0; s < seconds; s++) {
+          now = now.add(const Duration(seconds: 1));
+          await tester.pump(const Duration(seconds: 1));
+        }
+      }
+
+      Set<Role> writers() => {for (final w in backend.writers.value.values) w.role};
+      Future<void> untilSomebodyWrites() async {
+        for (var s = 0; s < 4 && writers().isEmpty; s++) {
+          await pass(1);
+        }
+        expect(writers(), {Role.support});
+      }
+
+      expect(writers(), isEmpty);
+      await backend.enter(Role.rider);
+      backend.lively = true;
+      // Whoever waits for nothing else has the others stop at once.
+      await backend.setOnline(false);
+      final ticket = await ask(backend);
+      ChatMessage last() => backend.engine.db.get(Col.threads, ticket.id).last!;
+
+      await untilSomebodyWrites();
+      backend.setActive(false);
+      expect(writers(), isEmpty);
+      await pass(3600);
+      expect(last().senderRole, Role.rider);
+
+      backend.setActive(true);
+      expect(writers(), isEmpty, reason: 'they read it once more');
+      await untilSomebodyWrites();
+      await pass(3);
+      expect(last().senderRole, Role.support);
+      expect(writers(), isEmpty);
+
+      // The same when they are told to rest, and when whoever asked goes home.
+      await ask(backend);
+      await untilSomebodyWrites();
+      backend.lively = false;
+      expect(writers(), isEmpty);
+      backend.lively = true;
+      await untilSomebodyWrites();
+      await backend.signOut();
+      await pass(1);
+      expect(writers(), isEmpty);
+      backend.dispose().ignore();
+    });
+
+    test('is forgotten with the demo and with the app, but the question is not', () async {
+      final beats = <void Function()>[];
+      // Everybody in the demo moves once a second. Here that is done by hand.
+      Timer byHand(_, ZoneDelegate parent, Zone zone, Duration every, void Function(Timer) beat) {
+        if (every != const Duration(seconds: 1)) {
+          return parent.createPeriodicTimer(zone, every, beat);
+        }
+        final timer = parent.createPeriodicTimer(zone, const Duration(days: 1), beat);
+        beats.add(() => timer.isActive ? beat(timer) : null);
+        return timer;
+      }
+
+      void pass(int seconds) {
+        for (var s = 0; s < seconds; s++) {
+          now = now.add(const Duration(seconds: 1));
+          for (final beat in [...beats]) {
+            beat();
+          }
+        }
+      }
+
+      await runZoned(zoneSpecification: ZoneSpecification(createPeriodicTimer: byHand), () async {
+        var backend = await start();
+        Future<String> askAndWait() async {
+          final ticket = await ask(backend);
+          for (var s = 0; s < 4 && backend.writers.value.isEmpty; s++) {
+            pass(1);
+          }
+          expect(backend.writers.value.keys, [ticket.id]);
+          return ticket.id;
+        }
+
+        await backend.enter(Role.customer);
+        backend.lively = true;
+        await askAndWait();
+        await backend.reset();
+        expect(backend.writers.value, isEmpty);
+
+        await backend.enter(Role.customer);
+        final ticket = await askAndWait();
+        await backend.dispose();
+
+        now = now.add(const Duration(days: 3));
+        backend = await start();
+        expect(backend.writers.value, isEmpty);
+        backend.lively = true;
+        pass(8);
+        expect(backend.db.get(Col.threads, ticket).last!.senderRole, Role.support);
+        expect(backend.writers.value, isEmpty);
+        await backend.dispose();
+      });
+    });
   });
 
   test('photos that nothing shows any more go when it opens', () async {

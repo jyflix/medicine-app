@@ -9,7 +9,6 @@ import 'package:pharmacy_core/pharmacy_core.dart';
 import '../../core/kit.dart';
 import '../../core/state/mine.dart';
 import '../../core/state/reads.dart';
-import '../../core/state/settings.dart';
 import '../common/help_bag.dart' show whatComesNext;
 import '../common/pickers.dart' show pickProduct;
 import '../common/report.dart' show mayReport;
@@ -27,7 +26,7 @@ import 'widgets/message_menu.dart';
 import 'widgets/quick_replies.dart';
 import 'widgets/read_mark.dart';
 import 'widgets/saved_replies.dart';
-import 'widgets/typing.dart';
+import 'writing.dart';
 
 /// A conversation with the field to write in: what an order chat and a request for help
 /// have in common, for every role.
@@ -36,7 +35,7 @@ import 'widgets/typing.dart';
 /// page not to. Paint the bar of the page after it, because a message flies over whatever is
 /// below.
 class ChatView extends ConsumerStatefulWidget {
-  const ChatView({super.key, required this.threadId, this.header, this.next});
+  const ChatView({super.key, required this.threadId, this.header, this.actions = const []});
 
   final String threadId;
 
@@ -45,8 +44,8 @@ class ChatView extends ConsumerStatefulWidget {
   /// does nothing once somebody has begun to write there.
   final Widget Function(ValueChanged<String> suggest)? header;
 
-  /// Where to go on once this conversation has its answer. First among the quick replies.
-  final ({String label, VoidCallback onTap})? next;
+  /// What else there is to do with it, in front of the words to start from.
+  final List<ChatAction> actions;
 
   @override
   ConsumerState<ChatView> createState() => _ChatViewState();
@@ -69,9 +68,12 @@ class _ChatViewState extends ConsumerState<ChatView> {
 
   final _arrivals = Arrivals();
 
+  /// Who wrote last while this was open. Their message begins in the colours of their grains.
+  Role? _writer;
+
   /// Whether a message is just on its way out of the field.
   bool _flying = false;
-  Timer? _landed, _saving, _writer;
+  Timer? _landed, _saving;
 
   /// Messages below what somebody is reading further up.
   int _below = 0;
@@ -105,7 +107,6 @@ class _ChatViewState extends ConsumerState<ChatView> {
   void dispose() {
     _keepDraft();
     _landed?.cancel();
-    _writer?.cancel();
     _life.dispose();
     _field.dispose();
     _focus.dispose();
@@ -198,12 +199,12 @@ class _ChatViewState extends ConsumerState<ChatView> {
   }
 
   /// The last word. Below it stands the way back for a few seconds.
-  void _sendAndSolve(ChatThread ticket) =>
+  void _sendAndClose(ChatThread ticket) =>
       TicketHand.of(context, ref).solve(ticket, quiet: true, words: _send());
 
   /// Answers with a product from the shelf. It goes out as soon as it is picked.
   Future<void> _show({required bool asked}) async {
-    final product = await pickProduct(context, title: 'Which one is it?');
+    final product = await pickProduct(context);
     if (product == null || !mounted) return;
     Haptics.tap();
     ref
@@ -255,18 +256,6 @@ class _ChatViewState extends ConsumerState<ChatView> {
         .ignore();
   }
 
-  /// Whether one of the demo's people is busy writing. Nobody else tells when they are.
-  bool _isWriting(ChatThread thread, AppUser me) {
-    _writer?.cancel();
-    final played = ref.watch(backendProvider).isDemo;
-    if (!played || !ref.watch(settingsProvider.select((s) => s.lively))) return false;
-    final (:writing, :until) = writingAt(ref.watch(clockProvider)(), thread, me: me);
-    if (until != null) {
-      _writer = Timer(until + const Duration(milliseconds: 10), () => setState(() {}));
-    }
-    return writing;
-  }
-
   // ── Building ──────────────────────────────────────────────────────────────
 
   @override
@@ -276,19 +265,16 @@ class _ChatViewState extends ConsumerState<ChatView> {
     _open(thread, me);
     final order = ref.row(Col.orders, thread.orderId);
     final (:says, :pending) = saysOf(thread, ref.watch(outboxProvider(widget.threadId)), me: me);
-    final pal = Pal.of(writerOf(thread, me: me, order: order), context.pal.brightness);
-    final writing = _isWriting(thread, me);
+    final writer = ref.watch(writerProvider(widget.threadId)), writing = writer != null;
+    if (writing) _writer = writer;
+    final pal = Pal.of(_writer ?? me.role, context.pal.brightness);
     _below += _arrivals.meet(
       says,
       me: me.id,
       atEnd: _scroll!.atEnd,
       writing: writing,
       // Out of the capsule in which the grains were bouncing.
-      fromGrains: () => Arrival(
-        from: _placeOf(_typingBox),
-        color: pal.soft,
-        room: TypingCapsule.size.height + TypingCapsule.above,
-      ),
+      fromGrains: () => Arrival(from: _placeOf(_typingBox), color: pal.soft),
     );
     WidgetsBinding.instance.addPostFrameCallback((_) => _look());
 
@@ -306,13 +292,17 @@ class _ChatViewState extends ConsumerState<ChatView> {
             if (r.at.isAfter(thread.createdAt)) r,
       ],
     );
-    final newest = says.where((s) => s.message.senderId == me.id).lastOrNull?.key;
-
     Widget line(ChatLine line) => switch (line) {
       DayLine(:final day, :final key) => DayMark(day, key: ValueKey(key), arrival: _arrivals[key]),
       NewLine(:final howMany, :final key) => NewsMark(howMany, key: ValueKey(key)),
       RefundLine(:final refund, :final key) => RefundMark(refund, key: ValueKey(key)),
-      final SaidLine said => _bubble(said, thread, me, pending[said.key], newest, writing: writing),
+      final SaidLine said => _bubble(
+        said,
+        thread,
+        me,
+        pending[said.key],
+        newest: said.key == says.last.key,
+      ),
     };
 
     final solved = thread.kind == ThreadKind.support && thread.status == TicketStatus.resolved;
@@ -392,12 +382,10 @@ class _ChatViewState extends ConsumerState<ChatView> {
     SaidLine line,
     ChatThread thread,
     AppUser me,
-    Outgoing? out,
-    String? newest, {
-    required bool writing,
+    Outgoing? out, {
+    required bool newest,
   }) {
     final box = ref.read(outboxProvider(widget.threadId).notifier);
-    final last = line.key == newest;
     return MessageBubble(
       line,
       key: ValueKey(line.key),
@@ -406,11 +394,10 @@ class _ChatViewState extends ConsumerState<ChatView> {
           ? null
           : out != null
           ? (out.failed ? MessageState.failed : MessageState.sending)
-          // Whoever writes an answer has read the question.
-          : wasSeen(thread, me.id, line.message.at) || last && writing
+          : wasSeen(thread, me.id, line.message.at)
           ? MessageState.seen
           : MessageState.sent,
-      newest: last,
+      newest: newest,
       why: out?.why,
       onRetry: out == null ? null : () => box.retry(out),
       onDrop: out == null ? null : () => box.drop(out),
@@ -445,33 +432,39 @@ class _ChatViewState extends ConsumerState<ChatView> {
                     key: const ValueKey('quick'),
                     padding: const EdgeInsets.symmetric(vertical: Gap.xs),
                     child: QuickReplies(
+                      actions: [
+                        ...widget.actions,
+                        if (helps && me.role != Role.shopkeeper)
+                          ChatAction(
+                            'Saved replies',
+                            icon: Icons.bookmarks_outlined,
+                            onTap: () => _saved(thread, order),
+                          ),
+                        if (helps && thread.isForPharmacist)
+                          ChatAction(
+                            shown ? 'Show another' : 'We have it',
+                            icon: Icons.medication_rounded,
+                            onTap: () => _show(asked: !shown),
+                          ),
+                      ],
                       replies: quickReplies(thread, me: me, order: order),
                       side: side,
                       onPick: _write,
-                      onMore: helps && me.role != Role.shopkeeper
-                          ? () => _saved(thread, order)
-                          : null,
-                      show: helps && thread.isForPharmacist
-                          ? (
-                              label: shown ? 'Show another one' : 'Yes, we have it',
-                              onTap: () => _show(asked: !shown),
-                            )
-                          : null,
-                      next: widget.next,
                     ),
                   )
                 : helps && hasRoom && thread.status != TicketStatus.resolved
                 ? Padding(
-                    key: const ValueKey('solve'),
-                    padding: EdgeInsets.symmetric(horizontal: side - Gap.xs, vertical: Gap.xs),
+                    key: const ValueKey('close'),
+                    padding: EdgeInsets.symmetric(horizontal: side, vertical: Gap.xs),
                     child: Align(
                       alignment: AlignmentDirectional.centerEnd,
-                      child: ReplyChip(
-                        label: 'Send and solve',
-                        icon: Icons.check_rounded,
-                        color: context.pal.goodSoft,
-                        ink: context.pal.good,
-                        onTap: _isEmpty ? null : () => _sendAndSolve(thread),
+                      child: ChatChip(
+                        ChatAction(
+                          'Send and solve',
+                          icon: Icons.check_rounded,
+                          good: true,
+                          onTap: _isEmpty ? null : () => _sendAndClose(thread),
+                        ),
                       ),
                     ),
                   )
@@ -479,7 +472,7 @@ class _ChatViewState extends ConsumerState<ChatView> {
           ),
         ),
         Padding(
-          padding: EdgeInsets.fromLTRB(side - Gap.m, Gap.xs, side - Gap.xs, 0),
+          padding: EdgeInsets.fromLTRB(side, Gap.xs, side, 0),
           child: Composer(
             controller: _field,
             focus: _focus,
@@ -488,9 +481,6 @@ class _ChatViewState extends ConsumerState<ChatView> {
             onAddPhoto: _addPhoto,
             onDropPhoto: _dropPhoto,
             onSend: _send,
-            hint: thread.customerId == me.id
-                ? 'Write a message'
-                : 'Write to ${firstNameOf(thread.customerName)}',
           ),
         ),
       ],

@@ -99,10 +99,11 @@ class OrderStrip extends ConsumerWidget {
                   spacing: Gap.s,
                   children: [
                     ExcludeSemantics(child: line),
+                    ExcludeSemantics(child: Text('Refund an item', style: context.text.bodySmall)),
                     Semantics(
                       container: true,
                       explicitChildNodes: true,
-                      label: 'Give something back for one item',
+                      label: 'Refund an item',
                       child: ChoiceChips<int>(
                         options: packChoices(context, order, packs: order.packsLeft),
                         value: item,

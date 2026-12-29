@@ -31,17 +31,17 @@ List<SavedReply> savedReplies(ChatThread thread, {Order? order}) {
   return [
     (
       topic: 'Hello',
-      title: 'Say hello',
+      title: 'Greeting',
       text: 'Hello $name, thank you for writing. Let me check that for you.',
     ),
     (
       topic: 'Hello',
-      title: 'Ask for details',
+      title: 'More details',
       text: 'Hello $name, could you tell me a little more, so that I can help?',
     ),
     (
       topic: 'Order',
-      title: 'Something is missing',
+      title: 'Missing item',
       text:
           'I am sorry about that. Which item is missing from $bag? I will check with the pharmacy.',
     ),
@@ -54,19 +54,17 @@ List<SavedReply> savedReplies(ChatThread thread, {Order? order}) {
     ),
     (
       topic: 'Order',
-      title: 'Where to follow it',
-      text:
-          'You can follow $bag on the order page. It shows when it leaves the shop and where the '
-          'rider is.',
+      title: 'Track order',
+      text: 'You can track $bag live on its order page, with the rider on the map.',
     ),
     (
       topic: 'Order',
-      title: 'Offer a refund',
+      title: 'Refund offer',
       text: 'Would a refund be fine? It goes to your wallet straight away.',
     ),
     (
       topic: 'Payment',
-      title: 'Refund is done',
+      title: 'Refund sent',
       text: switch (order?.wentBackBy) {
         // In more than one way, which the order page spells out.
         null when order?.refunded.isPositive ?? false => 'The $refund for $bag went back to you.',
@@ -77,36 +75,36 @@ List<SavedReply> savedReplies(ChatThread thread, {Order? order}) {
     ),
     (
       topic: 'Payment',
-      title: 'Where the invoice is',
-      text: 'Once it is delivered, you can share or print the invoice at the bottom of the order page.',
+      title: 'Invoice',
+      text: 'Once it is delivered, you find the invoice at the bottom of the order page.',
     ),
     (
       topic: 'Payment',
-      title: 'Ways to pay',
+      title: 'Payment methods',
       text: 'You can pay at the door in cash, by UPI or by card, or from your wallet.',
     ),
     (
       topic: 'Delivery',
-      title: 'It is late',
+      title: 'Late delivery',
       text: 'I am sorry that $bag is late. I am asking the rider now and will write to you here.',
     ),
     (
       topic: 'Delivery',
-      title: 'Help the rider find you',
-      text: 'You can save a landmark with your address on your account page. Every rider sees it then.',
+      title: 'Landmark',
+      text: 'You can add a landmark to your address in your account. The rider sees it.',
     ),
     (
       topic: 'Account',
-      title: 'Change your details',
-      text: 'You can change your name, phone number and email from your account page.',
+      title: 'Edit profile',
+      text: 'You can change your name, phone number and email in your account.',
     ),
     (
       topic: 'Account',
-      title: 'New password',
-      text: 'You can change your password from your account page.',
+      title: 'Change password',
+      text: 'You can change your password in the settings of your account.',
     ),
     (topic: 'Goodbye', title: 'Anything else', text: 'Is there anything else I can help with?'),
-    (topic: 'Goodbye', title: 'Say goodbye', text: 'Happy to help, $name. Have a good day.'),
+    (topic: 'Goodbye', title: 'Goodbye', text: 'Happy to help, $name. Have a good day.'),
   ];
 }
 
@@ -168,7 +166,7 @@ class _RepliesState extends State<_Replies> {
           ),
           child: SearchPill(
             controller: _search,
-            hint: 'Search the replies',
+            hint: 'Search replies',
             heroTag: null,
             onChanged: (typed) => setState(() => _typed = typed.trim()),
           ),
@@ -179,11 +177,7 @@ class _RepliesState extends State<_Replies> {
             padding: EdgeInsets.only(bottom: Gap.xl + MediaQuery.paddingOf(context).bottom),
             children: [
               if (topics.isEmpty)
-                EmptyState(
-                  art: const Spot(SpotKind.search, size: 130),
-                  title: 'No reply matches "$_typed"',
-                  body: 'Try another word, or write it yourself.',
-                ),
+                EmptyState(art: const Spot(SpotKind.search, size: 130), title: 'No results'),
               for (final topic in order) ...[
                 const SizedBox(height: Gap.xl),
                 SectionTitle(topic),

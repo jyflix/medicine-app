@@ -3,9 +3,10 @@ import 'dart:math' as math;
 import 'package:material_ui/material_ui.dart';
 
 import '../../../core/kit.dart';
+import 'chat_paper.dart';
 
 /// Where the parts of a conversation are: the header, the messages and the field to write in,
-/// which stays above the keyboard.
+/// which stays above the keyboard. Below all of it lies the paper it is written on.
 ///
 /// Everything is laid from the bottom up. So a message can leave the field and pass over it,
 /// and the header covers what goes by below it.
@@ -21,7 +22,13 @@ class ChatFrame extends StatelessWidget {
   static const _least = 420.0;
 
   @override
-  Widget build(BuildContext context) => LayoutBuilder(
+  Widget build(BuildContext context) => Stack(
+    fit: StackFit.expand,
+    clipBehavior: Clip.none,
+    children: [const ChatPaper(), _parts(context)],
+  );
+
+  Widget _parts(BuildContext context) => LayoutBuilder(
     builder: (context, box) {
       final side = pageInset(box.maxWidth), keyboard = MediaQuery.viewInsetsOf(context).bottom;
       return Column(

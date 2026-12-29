@@ -18,17 +18,25 @@ import '../rules.dart';
 import '../search.dart';
 import '../seed/demo_people.dart';
 
+/// Somebody who is writing in a conversation: what they do at work, and the last message there was
+/// when they began. With the next one they are done, or start over.
+typedef Writer = ({Role role, String? after});
+
 /// Plays everybody except the person holding the phone, so one phone shows the whole flow.
 ///
 /// Signed in as a customer, the shop packs your order and a rider brings it. Signed in as
 /// the shopkeeper, customers order and riders collect. Everyone it plays acts through
 /// [Engine.run], under the same rules as a real person.
 final class DemoAutopilot {
-  DemoAutopilot(this._engine, {required this._playing, Random? random})
+  DemoAutopilot(this._engine, {required this._playing, this._onWriting, Random? random})
     : _random = random ?? Random();
 
   final Engine _engine;
   final Role? Function() _playing;
+
+  /// Hears who is writing in which conversation, whenever that changes. Everybody it names sends
+  /// something a moment later, and is gone from it in the same step.
+  final void Function(Map<String, Writer> writers)? _onWriting;
   final Random _random;
   Timer? _timer;
 
@@ -39,9 +47,13 @@ final class DemoAutopilot {
 
   void start() => _timer ??= Timer.periodic(const Duration(seconds: 1), (_) => step());
 
+  /// Sends everybody home. Nobody is writing then, and whoever owes an answer begins again after
+  /// the next [start].
   void stop() {
     _timer?.cancel();
     _timer = null;
+    _drafts.clear();
+    _showWriters();
   }
 
   /// The role the person has now, and since when.
@@ -56,6 +68,10 @@ final class DemoAutopilot {
 
   /// When each thing that is about to happen is due, and when it last still made sense.
   final _waits = <String, ({double due, double asked})>{};
+
+  /// What somebody is typing right now, by the conversation.
+  final _drafts = <String, _Draft>{};
+  var _writers = const <String, Writer>{};
   final _trips = <String, _Trip>{};
 
   /// Whether the first order or question since the role changed has come in yet.
@@ -75,7 +91,11 @@ final class DemoAutopilot {
   /// One second of everybody's work. The timer calls this. Tests call it themselves after
   /// moving the engine's clock on.
   void step() {
-    if (paused) return;
+    if (!paused) _play();
+    _showWriters();
+  }
+
+  void _play() {
     final role = _playing();
     final now = _engine.now;
     if (role != _role) _handOverTo(role, now);
@@ -106,6 +126,8 @@ final class DemoAutopilot {
     if (role == Role.support || role == Role.shopkeeper) _bringQuestions();
     _answerPerson();
     if (_after('tidy', 60, 60)) _tidyUp();
+    // Nobody goes on with words that have become pointless, on an order that is over for example.
+    _drafts.removeWhere((_, draft) => draft.asked < _t);
   }
 
   void _handOverTo(Role? role, DateTime now) {
@@ -113,6 +135,7 @@ final class DemoAutopilot {
     _since = now;
     _last = null;
     _waits.clear();
+    _drafts.clear();
     _trips.clear();
     _started.clear();
     _ratedOrNot.clear();
@@ -515,8 +538,8 @@ final class DemoAutopilot {
         ) ??
         false;
     if (told) {
-      if (!_after('told ${o.id}', 1, 3)) return;
-      _do(r.id, 'sendMessage', {'id': chat!.id, 'text': 'Thank you. Here is your bag.'});
+      final thanks = (by: r, text: 'Thank you. Here is your bag.', productId: null);
+      if (!_write('told ${o.id}', chat!, 0, 1, () => thanks)) return;
     } else {
       final (soon, late) = _isOnHold(o)
           ? (1, 2)
@@ -729,11 +752,16 @@ final class DemoAutopilot {
 
   /// Tells the rider a [code] in the order's chat, once.
   void _tell(String userId, Order o, String text, String code) {
-    final known = _chatOf(o)?.messages.any((m) => m.text.contains(code)) ?? false;
-    if (known || !_after('tell ${o.id} $code', 2, 5)) return;
-    final chat = _do(userId, 'orderChat', {'id': o.id});
-    if (chat == null) return;
-    _do(userId, 'sendMessage', {'id': asJson(chat).str('id'), 'text': text});
+    final chat = _chatOf(o), by = _db.find(Col.users, userId);
+    if (by == null || (chat?.messages.any((m) => m.text.contains(code)) ?? false)) return;
+    final what = 'tell ${o.id} $code', words = (by: by, text: text, productId: null);
+    if (chat != null) {
+      _write(what, chat, 2, 5, () => words);
+    } else if (_after(what, 2, 5)) {
+      // The chat begins with these words, so nobody can watch them being written.
+      final begun = _do(userId, 'orderChat', {'id': o.id});
+      if (begun != null) _send(asJson(begun).str('id'), words);
+    }
   }
 
   /// Keeps support busy, and now and then the pharmacist: people they answered come back, and new
@@ -751,7 +779,7 @@ final class DemoAutopilot {
     final answered = tickets
         .where((t) => t.status == TicketStatus.waiting && t.last?.senderId != t.customerId)
         .firstOrNull;
-    if (answered != null && _after('come back', 60, 150)) _reply(answered);
+    if (answered != null) _write('come back', answered, 60, 150, () => _answerTo(answered));
     final (most, first, then) = forShop ? (2, (90, 150), (300, 500)) : (5, (45, 90), (120, 240));
     if (tickets.length >= most || !_firstThen('question', first, then)) return;
     final q = _any([
@@ -773,46 +801,103 @@ final class DemoAutopilot {
     });
   }
 
-  /// Answers whatever the person wrote, as whoever they were writing to.
+  /// Answers whatever the person wrote, as whoever they were writing to. They read it, and then
+  /// they type.
   void _answerPerson() {
-    // Long enough to pick up a message that was sent just before the app was closed.
-    final recent = _since.subtract(const Duration(minutes: 5));
     for (final t in _db.all(Col.threads).toList()) {
-      final last = t.last;
-      if (last == null) continue;
-      if (last.senderRole != _role && t.isPassedOn && !t.updatedAt.isBefore(recent)) {
-        if (_after('answer ${last.id} as pharmacist', 4, 9)) _reply(t);
-        continue;
-      }
-      if (last.senderRole != _role || last.at.isBefore(recent)) continue;
-      if (!_byPerson(last.senderId, last.at)) continue;
-      // The last word on a solved ticket needs no answer.
-      if (t.status == TicketStatus.resolved && last.senderId != t.customerId) continue;
-      final (soon, late) = _role == Role.support ? (8, 20) : (4, 9);
-      if (_after('answer ${last.id}', soon, late)) _reply(t);
+      if (_isOwed(t)) _write('answer', t, 0, 2, () => _answerTo(t));
     }
   }
 
-  /// Answers the last message in [t] as whoever it was meant for.
-  void _reply(ChatThread t) {
+  /// Whether somebody still has to say something in [t]. A question waits for its answer, however
+  /// long the app was closed in between. What the team wrote only gets one right away: people come
+  /// back to a ticket by themselves, see [_bringQuestions].
+  bool _isOwed(ChatThread t) {
     final last = t.last;
-    if (last == null) return;
+    if (last == null || t.status == TicketStatus.resolved) return false;
+    // Long enough to pick up what was done just before the app was closed.
+    final recent = _since.subtract(const Duration(minutes: 5));
+    if (t.isPassedOn && _role != Role.shopkeeper) {
+      if (last.senderRole == Role.support || !t.updatedAt.isBefore(recent)) return true;
+    }
+    if (last.senderRole != _role || !_byPerson(last.senderId, last.at)) return false;
+    // A rider leaves the chat of an order with the bag.
+    final isInIt = t.members.contains(last.senderId);
+    return isInIt || last.senderRole != Role.rider && !last.at.isBefore(recent);
+  }
+
+  /// Has somebody write in [t]. They begin between [from] and [to] seconds after this was first
+  /// asked for, type for as long as that takes, and send it. True once, as soon as it is sent. When
+  /// something new is said in between they start over. Whoever has nothing to say, or may not write
+  /// there, never begins.
+  bool _write(String why, ChatThread t, num from, num to, _Words? Function() words) {
+    final after = t.last?.id, draft = _drafts[t.id];
+    if (draft != null && draft.after == after) {
+      if (draft.why != why) return false;
+      draft.asked = _t;
+      if (_t < draft.due) return false;
+      _drafts.remove(t.id);
+      return _send(t.id, draft.words);
+    }
+    _drafts.remove(t.id);
+    if (!_after('$why, ${t.id} after $after', from, to)) return false;
+    final found = words();
+    if (found == null || _do(found.by.id, 'readThread', {'id': t.id}) == null) return false;
+    _drafts[t.id] = _Draft(why, found, after: after, now: _t);
+    return false;
+  }
+
+  /// Sends [words], and does what they say. False when that is not allowed any more.
+  bool _send(String threadId, _Words words) {
+    final (:by, :text, :productId) = words;
+    final message = {'id': threadId, 'text': text, 'productId': ?productId};
+    if (_do(by.id, 'sendMessage', message) == null) return false;
+    if (text.endsWith(_Talk.solved)) {
+      _do(by.id, 'updateTicket', {'id': threadId, 'status': TicketStatus.resolved.name});
+    }
+    if (by.role != Role.shopkeeper && _Talk.passesOn.contains(text)) {
+      _do(by.id, 'updateTicket', {'id': threadId, 'topic': pharmacistTopic});
+    }
+    return true;
+  }
+
+  void _showWriters() {
+    final now = <String, Writer>{
+      if (!paused)
+        for (final MapEntry(key: id, value: draft) in _drafts.entries)
+          id: (role: draft.words.by.role, after: draft.after),
+    };
+    if (now.length == _writers.length && now.entries.every((e) => _writers[e.key] == e.value)) {
+      return;
+    }
+    _writers = now;
+    _onWriting?.call(now);
+  }
+
+  /// Somebody who answers for the [team]. In a small shop that can be the owner.
+  AppUser? _of(Role team, String first) =>
+      _db.find(Col.users, _someone(team, first) ?? _someone(Role.admin, demoAdminId));
+
+  /// The answer to the last message in [t], by whoever it was meant for.
+  _Words? _answerTo(ChatThread t) {
+    final last = t.last;
+    if (last == null) return null;
     final talk = _Talk(_db, _engine.now, t);
     final o = talk.order;
     AppUser? who;
     var options = const <String>[];
     if (t.isForPharmacist && (last.senderId == t.customerId || t.isPassedOn)) {
-      who = _db.find(Col.users, _someone(Role.shopkeeper, demoShopkeeperId));
+      who = _of(Role.shopkeeper, demoShopkeeperId);
       options = talk.asPharmacist(who?.name ?? '');
     } else if (t.kind == ThreadKind.support) {
       final helping = last.senderId != t.customerId;
       final agent = _db.find(Col.users, t.agentId);
-      final (team, first) = t.isReport ? (Role.admin, demoAdminId) : (Role.support, demoSupportId);
+      final desk = t.isReport ? _of(Role.admin, demoAdminId) : _of(Role.support, demoSupportId);
       who = helping
           ? _db.find(Col.users, t.customerId)
           : agent?.isActive ?? false
           ? agent
-          : _db.find(Col.users, _someone(team, first));
+          : desk;
       options = helping
           ? talk.asAsker()
           : t.isReport
@@ -821,11 +906,11 @@ final class DemoAutopilot {
     } else if (o != null) {
       final onTheRoad = o.status == OrderStatus.pickedUp || o.status == OrderStatus.arrived;
       final forShop = talk.about.isForShop || talk.about == _About.other && talk.isQuestion;
-      final shop = _db.find(Col.users, _someone(Role.shopkeeper, demoShopkeeperId));
+      final shop = _of(Role.shopkeeper, demoShopkeeperId);
       final rider = _db.find(Col.users, o.rider?.id);
       final customer = _db.find(Col.users, o.customer.id);
       (who, options) = switch (last.senderRole) {
-        Role.customer when onTheRoad && !forShop && rider != null => (
+        Role.customer when onTheRoad && !forShop && rider != null && rider.isActive => (
           rider,
           talk.asRider(o, pathKm(_restOf(_roadOf(o), o.riderAt ?? _db.shop.at))),
         ),
@@ -838,7 +923,7 @@ final class DemoAutopilot {
         _ => (customer, talk.asCustomer(o)),
       };
     }
-    if (who == null || options.isEmpty) return;
+    if (who == null || options.isEmpty) return null;
 
     final said = {
       for (final m in t.messages)
@@ -850,24 +935,36 @@ final class DemoAutopilot {
             if (!said.contains(s)) s,
         ]) ??
         _any(options)!;
-    _do(who.id, 'readThread', {'id': t.id});
-    _do(who.id, 'sendMessage', {
-      'id': t.id,
-      'text': text,
-      if (text == talk.shelfAnswer) 'productId': ?talk.onTheShelf?.id,
-    });
-    if (text.endsWith(_Talk.solved)) {
-      _do(who.id, 'updateTicket', {'id': t.id, 'status': TicketStatus.resolved.name});
-    }
-    if (who.role == Role.support && _Talk.passesOn.contains(text)) {
-      _do(who.id, 'updateTicket', {'id': t.id, 'topic': pharmacistTopic});
-    }
+    return (by: who, text: text, productId: text == talk.shelfAnswer ? talk.onTheShelf?.id : null);
   }
 }
 
 extension on ChatThread {
   /// Whether support handed this to the pharmacist, who has not said anything yet.
   bool get isPassedOn => isForPharmacist && status == TicketStatus.open && agentId == null;
+}
+
+/// What somebody is going to say, and the product they show with it.
+typedef _Words = ({AppUser by, String text, String? productId});
+
+/// Words that somebody is typing.
+final class _Draft {
+  _Draft(this.why, this.words, {required this.after, required double now})
+    : due = now + (1.5 + words.text.length / 80).clamp(1.5, 2.5),
+      asked = now;
+
+  final String why;
+  final _Words words;
+
+  /// The last message there was when they began.
+  final String? after;
+
+  /// When it is sent. Everybody moves once a second, so short words take two of them and longer
+  /// ones three.
+  final double due;
+
+  /// When it last still made sense.
+  double asked;
 }
 
 final class _Trip {
@@ -907,7 +1004,7 @@ enum _About {
   /// The shop answers these even while a rider has the bag.
   bool get isForShop => switch (this) {
     emergency || medicine || offers || cancel || trouble || more => true,
-    invoice || account || hours || stock || call || prescription => true,
+    invoice || account || hours || stock || prescription => true,
     _ => false,
   };
 }
@@ -1308,8 +1405,9 @@ final class _Talk {
       _About.cancel || _About.trouble when hasBag => const [
         'If you cannot hand it over, please bring the bag back to the shop.',
       ],
-      _About.cancel ||
-      _About.trouble => const ['If you cannot take it, pass on the job and it goes back on offer.'],
+      _About.cancel || _About.trouble => const [
+        'If you cannot take it, give the job back and another rider gets it.',
+      ],
       _About.hello => const ['Hello. How can I help?'],
       _About.thanks || _About.okay => const ['Thank you. Please ride safely.', 'Any time.'],
       _ when isQuestion => const ['I will tell you at the counter.'],
@@ -1337,6 +1435,11 @@ final class _Talk {
         atDoor
             ? 'I can do that. Please send me the 4 digits on your order page.'
             : 'I can do that. Please send me the code here once I arrive.',
+      ],
+      _About.call => [
+        atDoor
+            ? 'I am at your door now. My number is on your order page.'
+            : 'I cannot call while I ride. My number is on your order page.',
       ],
       _About.door when atDoor => const ['Thank you. I am waiting outside.'],
       _About.door => const ['Got it, thank you.', 'Thank you, that helps.', 'Okay, noted.'],
@@ -1414,6 +1517,8 @@ final class _Talk {
     final before = thread.messages.where((m) => m.senderId != thread.customerId);
     const which = ['Which order is it? The number starts with P.'];
     const anythingElse = 'Is there anything else I can help with?';
+    // Whoever has told what was wrong with their bag says next what they would like.
+    final knowsWhat = order != null && thread.topic == 'Order' && before.isNotEmpty;
     if (!isCustomer && noAnswer) return const [_ringAgain];
     return switch (about) {
       _About.other || _About.code when named != null => [_progress(named)],
@@ -1454,6 +1559,9 @@ final class _Talk {
         'The shop reads out the pickup code at the counter, and the customer has the one for the '
             'door.',
       ],
+      _About.where when _says('still need') => const [
+        'I am sorry it is not solved yet. What can I do for you?',
+      ],
       _About.where => o == null ? which : [_progress(o)],
       // Only the pharmacist sees prescriptions.
       _About.prescription when !_asksIfNeeded => const [
@@ -1462,6 +1570,12 @@ final class _Talk {
       _About.prescription => const [_whenNeeded],
       _About.cancel => o == null ? which : [_cancelling(o)],
       _About.trouble when order != null && order!.refunded.isPositive => [_bill(order!)],
+      _About.trouble || _About.other when knowsWhat && _says('refund|money back') => const [
+        'I understand. I am checking the refund for your order.',
+      ],
+      _About.trouble || _About.other when knowsWhat && _says(r'send|right one|replac\w*') => const [
+        'I understand. I am checking what we can send you.',
+      ],
       _About.trouble when !isCustomer => const ['I am sorry about that. Thank you for telling us.'],
       _About.trouble when asked.length < 40 && _says(r'refund\w*|return\w*|problems?|issues?') =>
         const ['I am sorry to hear that. Could you tell me what happened?'],
@@ -1484,6 +1598,9 @@ final class _Talk {
       _About.thanks => const ['You are welcome. $solved', 'Happy to help. $solved'],
       _About.okay when before.lastOrNull?.text == anythingElse => const ['Alright. $solved'],
       _About.okay => const [anythingElse],
+      _About.other when _says('works now|working now|fine now|solved|fixed') => const [
+        anythingElse,
+      ],
       _ when before.isEmpty => const [
         'Thank you for writing. Could you tell me a little more?',
         'Hello, this is support. Could you tell me a little more about it?',
@@ -1520,10 +1637,14 @@ final class _Talk {
               e.userId == me && e.kind == LedgerKind.wallet && e.amount > 0 && e.at.isAfter(said),
         );
     if (paidBack) return const ['I can see it in my wallet. Thank you.'];
-    if (_says('how (?:can|may) (?:i|we)|what can (?:i|we)|what happened|(?:more|the) details?')) {
+    if (_says(
+      'how (?:can|may) (?:i|we)|what can (?:i|we)|what happened|(?:more|the) details?|'
+      'tell me (?:a little )?more',
+    )) {
       return const ['It is what I wrote above. Could you check it for me?'];
     }
     if (_says('anything else')) return const ['No, that is all. Thank you.'];
+    if (_says('good day')) return const ['Thank you. You too.'];
     if (_says('photos?|pictures?')) return const ['I do not have a photo, sorry.'];
     if (_says('which|what item') && order != null) {
       return [

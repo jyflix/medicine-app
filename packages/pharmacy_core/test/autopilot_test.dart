@@ -19,7 +19,7 @@ final class Stage {
       passwords: const Passwords(rounds: 1),
       planner: demoPlanner,
     );
-    pilot = DemoAutopilot(engine, playing: () => role, random: Random(seed));
+    pilot = _everybody(seed);
   }
 
   Role? role;
@@ -27,7 +27,24 @@ final class Stage {
   late DateTime time;
   late final Db db;
   late final Engine engine;
-  late final DemoAutopilot pilot;
+  late DemoAutopilot pilot;
+
+  /// Who is writing in which conversation.
+  var writers = const <String, Writer>{};
+
+  DemoAutopilot _everybody(int seed) => DemoAutopilot(
+    engine,
+    playing: () => role,
+    onWriting: (now) => writers = now,
+    random: Random(seed),
+  );
+
+  /// Closes the app and opens it again after [time].
+  void reopenAfter(Duration time, {int seed = 1}) {
+    pilot.stop();
+    this.time = this.time.add(time);
+    pilot = _everybody(seed);
+  }
 
   void play(int seconds, {void Function()? each}) {
     for (var i = 0; i < seconds; i++) {
@@ -123,6 +140,34 @@ final class Stage {
     final before = messages(threadId).length;
     until('an answer', () => messages(threadId).length > before, within: within);
     return messages(threadId).last;
+  }
+
+  /// Watches the next answer in [threadId] from the first second to the last: how long somebody
+  /// reads, how long they type, and what they say in the end. Whoever types has to be the one who
+  /// answers, without a break before it and without a trace afterwards.
+  ({int reads, int types, ChatMessage message}) watchAnswer(String threadId, {int within = 7}) {
+    final before = messages(threadId).length;
+    var reads = 0, types = 0;
+    Role? typing;
+    for (var i = 0; i < within; i++) {
+      play(1);
+      final writer = writers[threadId], all = messages(threadId);
+      if (all.length > before) {
+        expect(all, hasLength(before + 1));
+        expect(writer, isNull, reason: 'nobody types any more once the answer is there');
+        expect(typing, all.last.senderRole);
+        return (reads: reads, types: types, message: all.last);
+      }
+      if (writer == null) {
+        expect(types, 0, reason: 'whoever has begun goes on until the answer is there');
+        reads++;
+      } else {
+        expect(writer.after, all.last.id);
+        typing = writer.role;
+        types++;
+      }
+    }
+    return fail('No answer to "${messages(threadId).last.text}" within $within seconds');
   }
 
   /// Everything on record since the start that anybody with [role] did.
@@ -1134,6 +1179,82 @@ void main() {
       expect(s.messages(report.id), hasLength(2), reason: 'they do not talk to themselves');
     });
 
+    /// Writes [text] in a ticket as [me], and gives back what the other side says to it.
+    String says(Stage s, String ticket, String me, String text) {
+      s.run(me, 'sendMessage', {'id': ticket, 'text': text});
+      return s.answerIn(ticket).text;
+    }
+
+    test('support knows what somebody wants who has told what was wrong', () {
+      final s = Stage(Role.customer)..play(1);
+      final order = s.db
+          .all(Col.orders)
+          .lastWhere(
+            (o) =>
+                o.customer.id == demoCustomerId &&
+                o.status == OrderStatus.delivered &&
+                o.refunds.isEmpty,
+          );
+      String ask(String text) => s.idOf(
+        s.run(demoCustomerId, 'openTicket', {
+          'subject': 'Wrong or damaged item',
+          'topic': 'Order',
+          'text': text,
+          'orderId': order.id,
+        }),
+      );
+      final told = ask('One of the strips in the bag is torn open.');
+      expect(s.answerIn(told).text, contains('sorry'));
+      expect(says(s, told, demoCustomerId, 'I want a refund'), contains('checking the refund'));
+      expect(
+        says(s, told, demoCustomerId, 'Please send the right one'),
+        contains('checking what we can send you'),
+      );
+      // Nobody can check what they have not been told.
+      expect(s.answerIn(ask('I want a refund')).text, contains('what happened'));
+    });
+
+    test('support asks what else there is, and goes on when it is not solved after all', () {
+      final s = Stage(Role.customer)..play(1);
+      final ticket = s.idOf(
+        s.run(demoCustomerId, 'openTicket', {
+          'subject': 'App or account',
+          'topic': 'Account',
+          'text': 'The page with my orders stays empty.',
+        }),
+      );
+      s.answerIn(ticket);
+      const anythingElse = 'Is there anything else I can help with?';
+      expect(says(s, ticket, demoCustomerId, 'It works now'), anythingElse);
+      expect(says(s, ticket, demoCustomerId, 'No'), 'Alright. I will mark this as solved.');
+      s.play(1);
+      expect(s.db.get(Col.threads, ticket).status, TicketStatus.resolved);
+      expect(says(s, ticket, demoCustomerId, 'I still need help'), contains('not solved yet'));
+      expect(s.db.get(Col.threads, ticket).status, isNot(TicketStatus.resolved));
+    });
+
+    test('whoever asked has an answer to every ready reply of support', () {
+      final s = Stage(Role.support)..play(1);
+      final ticket = s.db
+          .all(Col.threads)
+          .firstWhere((t) => t.subject == 'Wrong item in my bag' && t.orderId != null);
+      final item = s.db.get(Col.orders, ticket.orderId!).lines.first.name;
+      final answers = {
+        'Hello Harish, let me check that.': 'I will wait',
+        'Sorry about that.': 'No problem',
+        'Which item was it?': 'It was the $item.',
+        'Could you send a photo?': 'I do not have a photo',
+        'Could you tell me more?': 'what I wrote above',
+        'Would a refund be fine?': 'a refund would be fine',
+        'One moment, let me check.': 'I will wait',
+        'Anything else I can help with?': 'that is all',
+        'Have a good day.': 'You too',
+      };
+      for (final MapEntry(key: reply, value: words) in answers.entries) {
+        expect(says(s, ticket.id, demoSupportId, reply), contains(words), reason: reply);
+      }
+    });
+
     test('two quick messages get one answer, and nobody repeats himself', () {
       final s = Stage(Role.customer)..play(1);
       final id = s.place({'ors-orange': 1, 'zinc-20': 1});
@@ -1147,6 +1268,299 @@ void main() {
       final said = <String>{s.messages(chat).last.text};
       s.say(demoCustomerId, id, 'The guard sits next to the gate');
       expect(said.add(s.answerIn(chat).text), isTrue);
+    });
+  });
+
+  group('somebody is writing', () {
+    /// Signs in as [role] with a conversation at hand: its id, and who the person is.
+    (Stage, {String me, String chat}) begin(Role role, String kind, {int seed = 1}) {
+      final s = Stage(role, seed: seed)..play(1);
+      String ticket(String userId, String topic) => s.idOf(
+        s.run(userId, 'openTicket', {'subject': 'Hi', 'topic': topic, 'text': 'A question'}),
+      );
+      final live = s.liveOrderOf(demoCustomerId).id;
+      switch ((role, kind)) {
+        case (Role.customer, 'support'):
+          return (s, me: demoCustomerId, chat: ticket(demoCustomerId, 'Order'));
+        case (Role.customer, 'pharmacist'):
+          return (s, me: demoCustomerId, chat: ticket(demoCustomerId, pharmacistTopic));
+        case (Role.customer, 'shop'):
+          final id = s.place({'ors-orange': 1});
+          return (s, me: demoCustomerId, chat: s.say(demoCustomerId, id, 'A question'));
+        case (Role.customer, 'rider'):
+          return (s, me: demoCustomerId, chat: s.say(demoCustomerId, live, 'A question'));
+        case (Role.rider, 'support'):
+          return (s, me: demoRiderId, chat: ticket(demoRiderId, 'Delivery'));
+        case (Role.rider, _):
+          final id = s.place({'ors-orange': 1}, by: 'usr_harish');
+          if (kind == 'customer') {
+            s
+              ..pack(id)
+              ..run(demoRiderId, 'takeJob', {'id': id})
+              ..run(demoRiderId, 'pickUp', {'id': id, 'code': s.order(id).pickupCode});
+          } else {
+            s
+              ..run(demoShopkeeperId, 'acceptOrder', {'id': id})
+              ..run(demoRiderId, 'takeJob', {'id': id})
+              // Or the shop would write once more by itself.
+              ..say(demoShopkeeperId, id, 'The code will be ${s.order(id).pickupCode}');
+          }
+          return (s, me: demoRiderId, chat: s.say(demoRiderId, id, 'I am the rider'));
+        case (Role.shopkeeper, 'customer'):
+          final id = s.placed.first.id;
+          return (s, me: demoShopkeeperId, chat: s.say(demoShopkeeperId, id, 'Hello'));
+        case (final helper, _):
+          final topic = helper == Role.shopkeeper ? pharmacistTopic : 'Order';
+          final asked = ticket('usr_harish', topic), me = _Person._accounts[helper]!;
+          s.run(me, 'sendMessage', {'id': asked, 'text': 'Hello'});
+          return (s, me: me, chat: asked);
+      }
+    }
+
+    /// Every conversation that the person can have, and who answers there.
+    const chats = [
+      (Role.customer, 'support', Role.support),
+      (Role.customer, 'pharmacist', Role.shopkeeper),
+      (Role.customer, 'shop', Role.shopkeeper),
+      (Role.customer, 'rider', Role.rider),
+      (Role.rider, 'support', Role.support),
+      (Role.rider, 'shop', Role.shopkeeper),
+      (Role.rider, 'customer', Role.customer),
+      (Role.shopkeeper, 'customer', Role.customer),
+      (Role.shopkeeper, 'asker', Role.customer),
+      (Role.support, 'asker', Role.customer),
+      (Role.admin, 'asker', Role.customer),
+    ];
+
+    for (final (role, kind, other) in chats) {
+      test('the ${role.name} and the $kind: read, type, answer, and nothing after it', () {
+        for (var seed = 1; seed <= 8; seed++) {
+          final (s, :me, :chat) = begin(role, kind, seed: seed);
+          final seen = s.watchAnswer(chat);
+          expect(seen.message.senderRole, other);
+          // The first of these seconds is the one in which the message is sent.
+          expect(seen.reads, inInclusiveRange(1, 2));
+          expect(seen.types, seen.message.text.length > 40 ? 3 : 2);
+          expect(s.db.get(Col.threads, chat).unreadFor(seen.message.senderId), 0);
+          s.play(40, each: () => expect(s.writers, isNot(contains(chat))));
+        }
+      });
+
+      test('the ${role.name} and the $kind: whatever the words, there is an answer', () {
+        for (final some in const [
+          ['?', '...', 'asdf', '7', 'Hmm'],
+          ['Namaste', 'kitna time lagega bhaiya', '👍', 'OK', 'No'],
+          ['I need help', 'Please call me', 'This is the third time today!', 'Why?'],
+          ['Can you help me with something else?', 'It is urgent', 'नमस्ते', ''],
+        ]) {
+          final (s, :me, :chat) = begin(role, kind);
+          s.watchAnswer(chat);
+          for (final words in some) {
+            // Without any words it is a photo.
+            s.run(me, 'sendMessage', {
+              'id': chat,
+              'text': words,
+              'photo': ?words.isEmpty ? 'pic_1' : null,
+            });
+            s.watchAnswer(chat);
+          }
+        }
+      });
+
+      test('the ${role.name} and the $kind: one more message makes them start over', () {
+        final (s, :me, :chat) = begin(role, kind);
+        s.until('somebody types', () => s.writers.containsKey(chat), within: 4);
+        final before = s.messages(chat).length;
+        s
+          ..run(me, 'sendMessage', {'id': chat, 'text': 'One more thing'})
+          ..play(1);
+        expect(s.writers, isNot(contains(chat)), reason: 'there is something new to read');
+        expect(s.messages(chat), hasLength(before + 1));
+        s.watchAnswer(chat);
+        s.play(40);
+        expect(s.messages(chat), hasLength(before + 2), reason: 'both got one answer');
+      });
+
+      test('the ${role.name} and the $kind: nobody goes on typing when the app is away', () {
+        final (s, :me, :chat) = begin(role, kind);
+        s.until('somebody types', () => s.writers.containsKey(chat), within: 4);
+        final before = s.messages(chat).length;
+
+        s.pilot.stop();
+        expect(s.writers, isEmpty);
+        s.watchAnswer(chat);
+        expect(s.messages(chat), hasLength(before + 1));
+      });
+    }
+
+    test('closing the app for a day leaves nobody typing, and no question without an answer', () {
+      for (final (role, kind, other) in chats) {
+        final (s, :me, :chat) = begin(role, kind);
+        s.until('somebody types', () => s.writers.containsKey(chat), within: 4);
+        final helps = !s.db.get(Col.threads, chat).members.contains(me);
+        s.reopenAfter(helps ? const Duration(minutes: 4) : const Duration(days: 1));
+        expect(s.writers, isEmpty);
+        expect(s.watchAnswer(chat).message.senderRole, other, reason: '${role.name} and $kind');
+      }
+    });
+
+    test('nobody types for somebody who has signed out or changed sides', () {
+      for (final next in [null, Role.support, Role.admin]) {
+        final (s, :me, :chat) = begin(Role.customer, 'support');
+        s.until('somebody types', () => s.writers.containsKey(chat), within: 4);
+        final before = s.messages(chat).length;
+        s.role = next;
+        s.play(30, each: () => expect(s.writers, isNot(contains(chat))));
+        expect(s.messages(chat), hasLength(before), reason: 'it is up to the person now');
+      }
+    });
+
+    test('pausing hides who types, and they finish it afterwards', () {
+      final (s, :me, :chat) = begin(Role.customer, 'support');
+      s.until('somebody types', () => s.writers.containsKey(chat), within: 4);
+      s.pilot.paused = true;
+      s.play(20, each: () => expect(s.writers, isEmpty));
+      s.pilot.paused = false;
+      s.answerIn(chat, within: 3);
+      expect(s.writers, isEmpty);
+    });
+
+    test('somebody who cannot answer never types', () {
+      final (s, :me, :chat) = begin(Role.shopkeeper, 'customer');
+      s
+        ..watchAnswer(chat)
+        ..run(demoAdminId, 'setUserStatus', {
+          'id': s.db.get(Col.threads, chat).customerId,
+          'status': UserStatus.blocked.name,
+        })
+        ..run(me, 'sendMessage', {'id': chat, 'text': 'Are you there?'});
+      final before = s.messages(chat).length;
+      s.play(60, each: () => expect(s.writers, isNot(contains(chat))));
+      expect(s.messages(chat), hasLength(before));
+    });
+
+    test('a rider who was blocked on the way does not answer, the shop does', () {
+      final (s, :me, :chat) = begin(Role.customer, 'rider');
+      final rider = s.watchAnswer(chat).message.senderId;
+      s
+        ..run(demoAdminId, 'setUserStatus', {'id': rider, 'status': UserStatus.blocked.name})
+        ..run(me, 'sendMessage', {'id': chat, 'text': 'Where are you?'});
+      expect(s.watchAnswer(chat).message.senderRole, Role.shopkeeper);
+    });
+
+    test('the last word on a solved ticket needs no answer', () {
+      final (s, :me, :chat) = begin(Role.support, 'asker');
+      s
+        ..watchAnswer(chat)
+        ..run(me, 'updateTicket', {'id': chat, 'status': TicketStatus.resolved.name})
+        ..run(me, 'sendMessage', {'id': chat, 'text': 'You are welcome'});
+      final before = s.messages(chat).length;
+      s.play(60, each: () => expect(s.writers, isNot(contains(chat))));
+      expect(s.messages(chat), hasLength(before));
+    });
+
+    test('whoever is typing when the bag is handed over stops in the middle of it', () {
+      final (s, :me, :chat) = begin(Role.rider, 'customer');
+      final id = s.db.get(Col.threads, chat).orderId!;
+      s
+        ..watchAnswer(chat)
+        ..run(me, 'arrive', {'id': id})
+        ..run(me, 'sendMessage', {'id': chat, 'text': 'I am outside'})
+        ..until('somebody types', () => s.writers.containsKey(chat), within: 4);
+      final before = s.messages(chat).length;
+      s
+        ..run(me, 'deliver', {'id': id, 'code': s.order(id).deliveryCode})
+        ..play(60, each: () => expect(s.writers, isNot(contains(chat))));
+      expect(s.messages(chat), hasLength(before), reason: 'the rider has left this chat');
+    });
+
+    test('codes and thanks are typed too', () {
+      final (s, :me, :chat) = begin(Role.rider, 'customer');
+      final id = s.db.get(Col.threads, chat).orderId!;
+      s
+        ..watchAnswer(chat)
+        ..run(me, 'arrive', {'id': id});
+      final code = s.watchAnswer(chat, within: 9).message;
+      expect(code.text, 'Coming to the door. My code is ${s.order(id).deliveryCode}.');
+
+      final (t, me: _, chat: own) = begin(Role.customer, 'rider');
+      t.watchAnswer(own);
+      final live = t.db.get(Col.threads, own).orderId!;
+      t.until('at the door', () => t.order(live).status == OrderStatus.arrived);
+      t.say(demoCustomerId, live, 'It is ${t.order(live).deliveryCode}');
+      expect(t.watchAnswer(own).message.text, 'Thank you. Here is your bag.');
+      expect(t.order(live).status, OrderStatus.delivered);
+    });
+
+    test('a question that support passes on is typed about twice', () {
+      final s = Stage(Role.customer)..play(1);
+      final ticket = s.idOf(
+        s.run(demoCustomerId, 'openTicket', {
+          'subject': 'Hi',
+          'topic': 'Order',
+          'text': 'Do you have crocin?',
+        }),
+      );
+      expect(s.watchAnswer(ticket).message.senderRole, Role.support);
+      expect(s.watchAnswer(ticket).message.senderRole, Role.shopkeeper);
+
+      // Closed right in between, for longer than anybody remembers.
+      s.run(demoCustomerId, 'sendMessage', {'id': ticket, 'text': 'Thank you'});
+      s.watchAnswer(ticket);
+      final other = s.idOf(
+        s.run(demoCustomerId, 'openTicket', {
+          'subject': 'Hi',
+          'topic': 'Order',
+          'text': 'What is the dose for a 5 year old?',
+        }),
+      );
+      expect(s.watchAnswer(other).message.senderRole, Role.support);
+      s.reopenAfter(const Duration(days: 2));
+      expect(s.watchAnswer(other).message.senderRole, Role.shopkeeper);
+    });
+
+    test('a rider who is asked to call says how to reach him', () {
+      final (s, :me, :chat) = begin(Role.customer, 'rider');
+      s
+        ..watchAnswer(chat)
+        ..run(me, 'sendMessage', {'id': chat, 'text': 'Please call me'});
+      final answer = s.watchAnswer(chat).message;
+      expect(answer.senderRole, Role.rider);
+      expect(answer.text, 'I cannot call while I ride. My number is on your order page.');
+    });
+
+    for (final role in Role.values) {
+      test('nobody types for longer than they need, whatever the ${role.name} does', () {
+        final s = Stage(role), person = _Person(s, Random(20));
+        var typing = <String, int>{};
+        s.play(
+          900,
+          each: () {
+            for (final MapEntry(key: chat, value: writer) in s.writers.entries) {
+              expect(writer.after, s.messages(chat).lastOrNull?.id);
+              expect(writer.role, isNot(role));
+            }
+            typing = {for (final chat in s.writers.keys) chat: (typing[chat] ?? 0) + 1};
+            expect(typing.values, everyElement(lessThanOrEqualTo(3)));
+            person.act();
+          },
+        );
+      });
+    }
+
+    test('two conversations are answered side by side', () {
+      final (s, :me, :chat) = begin(Role.customer, 'support');
+      final other = s.say(me, s.liveOrderOf(me).id, 'Where are you?');
+      final together = <Role>{};
+      s.play(
+        7,
+        each: () {
+          if (s.writers.length == 2) together.addAll(s.writers.values.map((w) => w.role));
+        },
+      );
+      expect(together, {Role.support, Role.rider});
+      expect(s.writers, isEmpty);
+      expect((s.messages(chat).length, s.messages(other).last.senderRole), (2, Role.rider));
     });
   });
 
@@ -1230,7 +1644,7 @@ void main() {
       }
     });
 
-    test('people who cannot help are simply left out', () {
+    test('people who cannot help are left out, and the owner answers for them', () {
       final s = Stage(Role.customer)..play(1);
       final id = s.place({'ors-orange': 1});
       for (final who in [demoShopkeeperId, demoSupportId]) {
@@ -1239,9 +1653,9 @@ void main() {
       final ticket = s.idOf(
         s.run(demoCustomerId, 'openTicket', {'subject': 'Hi', 'topic': 'Order', 'text': 'Hello'}),
       );
+      expect(s.answerIn(ticket).senderId, demoAdminId);
       s.play(120);
       expect(s.order(id).status, OrderStatus.placed);
-      expect(s.messages(ticket), hasLength(1));
 
       s.run(demoAdminId, 'setUserStatus', {
         'id': demoShopkeeperId,

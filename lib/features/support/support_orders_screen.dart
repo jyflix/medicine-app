@@ -32,16 +32,14 @@ class _SupportOrdersScreenState extends ConsumerState<SupportOrdersScreen> with 
   Widget build(BuildContext context) {
     final now = this.now, words = _search.text.trim();
     final desk = ref.watch(orderDeskProvider(now));
-    final open = desk.open.length + desk.trouble.where((t) => t.order.status.isOpen).length;
     return AppPage(
       title: 'Orders',
-      subtitle: open == 0 ? 'Nothing open right now' : count(open, 'open order'),
       slivers: [
         PageSliver(
           child: SliverToBoxAdapter(
             child: SearchPill(
               controller: _search,
-              hint: context.roomy ? 'Order number, name or phone' : 'Search',
+              hint: context.roomy ? 'Search orders' : 'Search',
               heroTag: null,
               onChanged: (_) => setState(() {}),
             ),
@@ -52,15 +50,11 @@ class _SupportOrdersScreenState extends ConsumerState<SupportOrdersScreen> with 
         else if (desk.trouble.isEmpty && desk.open.isEmpty && desk.done.isEmpty)
           const PageSliver(
             child: SliverToBoxAdapter(
-              child: EmptyState(
-                art: Spot(SpotKind.orders),
-                title: 'No orders yet',
-                body: 'Orders from the app show here by themselves.',
-              ),
+              child: EmptyState(art: Spot(SpotKind.orders), title: 'No orders yet'),
             ),
           )
         else ...[
-          _head('Needs a look', shown: desk.trouble.isNotEmpty),
+          _head('Needs attention', shown: desk.trouble.isNotEmpty),
           _moving([for (final t in desk.trouble) (order: t.order, troubles: t.troubles)], now),
           _head('Open', shown: desk.open.isNotEmpty),
           _moving([for (final o in desk.open) (order: o, troubles: const [])], now),
@@ -135,10 +129,10 @@ class _SupportOrdersScreenState extends ConsumerState<SupportOrdersScreen> with 
         child: orders.isEmpty
             ? const EmptyState(
                 art: Spot(SpotKind.search),
-                title: 'No order matches that',
-                body: 'Try the order number, part of a name or a phone number.',
+                title: 'No results',
+                body: 'Try an order number, a name or a phone number',
               )
-            : Text(count(orders.length, 'order'), style: context.text.titleLarge),
+            : SectionTitle(count(orders.length, 'order')),
       ),
     ),
     PageSliver(
@@ -168,20 +162,57 @@ class _Tile extends StatelessWidget {
     onTap: () => context.push<void>(Paths.supportOrder(order.id)).ignore(),
     footer: troubles.isEmpty && !order.refunded.isPositive
         ? null
-        // In line with the words of the tile, which begin after its picture.
-        : Container(
-            alignment: AlignmentDirectional.centerStart,
-            padding: EdgeInsetsDirectional.only(start: context.roomy ? 70 : 0),
-            child: Wrap(
-              spacing: Gap.s,
-              runSpacing: Gap.xs,
-              children: [
-                for (final t in troubles) Tag(t.words, tone: t.tone, icon: t.icon),
-                if (order.refunded.isPositive) Tag('${order.refunded} refunded'),
-              ],
-            ),
+        : Column(
+            spacing: 6,
+            children: [
+              for (final t in troubles) _Notice(t),
+              if (order.refunded.isPositive)
+                _Notice((
+                  words: '${order.refunded} refunded',
+                  icon: Icons.undo_rounded,
+                  tone: Tone.plain,
+                )),
+            ],
           ),
   );
+}
+
+/// Something about an order that somebody should know, across the foot of its card.
+class _Notice extends StatelessWidget {
+  const _Notice(this.what);
+
+  final Trouble what;
+
+  @override
+  Widget build(BuildContext context) {
+    final pal = context.pal;
+    final (back, ink) = switch (what.tone) {
+      Tone.bad => (pal.badSoft, pal.bad),
+      Tone.warn => (pal.warnSoft, pal.warn),
+      Tone.good => (pal.goodSoft, pal.good),
+      Tone.plain => (pal.soft, pal.onSoft),
+    };
+    return DecoratedBox(
+      decoration: BoxDecoration(color: back, borderRadius: Corner.small),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: Gap.m, vertical: 9),
+        child: Row(
+          spacing: Gap.s,
+          children: [
+            Icon(what.icon, size: 18, color: ink),
+            Expanded(
+              child: Text(
+                what.words,
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
+                style: context.text.labelMedium!.copyWith(color: ink),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
 }
 
 /// The end of the list: the way to orders that are not on this phone any more.
@@ -200,7 +231,7 @@ class _Older extends ConsumerWidget {
         spacing: Gap.m,
         children: [
           Text(
-            'This list goes back to ${midSentence(dayLabel(older.reached, now))}.',
+            'Orders since ${midSentence(dayLabel(older.reached, now))}',
             textAlign: TextAlign.center,
             style: context.text.bodySmall,
           ),

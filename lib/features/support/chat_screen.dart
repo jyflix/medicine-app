@@ -11,6 +11,7 @@ import 'ticket_screen.dart';
 import 'tickets.dart';
 import 'widgets/about_strips.dart';
 import 'widgets/chat_bar.dart';
+import 'writing.dart';
 
 /// A conversation for every role: with the pharmacy and the rider about an order, with support
 /// about a request, or with the pharmacist about a medicine.
@@ -37,6 +38,7 @@ class ChatScreen extends ConsumerWidget {
       order: order,
       customer: customer,
     );
+    final writer = ref.watch(writerProvider(id));
     final person = switch (me.role) {
       _ when thread.customerId == me.id => null,
       Role.support => Paths.supportPerson(thread.customerId),
@@ -68,6 +70,7 @@ class ChatScreen extends ConsumerWidget {
             title: face.title,
             short: face.short,
             subtitle: face.subtitle,
+            typing: writer == null ? null : typingWords(thread, writer, named: face.role),
             face: _Face(thread, order: order, me: me, customer: customer),
             onTitle: person == null || customer == null
                 ? null
@@ -101,8 +104,6 @@ class _Face extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final rider = order?.rider;
-    final riding = order?.status == OrderStatus.pickedUp || order?.status == OrderStatus.arrived;
     if (thread.customerId != me.id) {
       return Avatar(
         name: thread.customerName,
@@ -111,9 +112,10 @@ class _Face extends StatelessWidget {
       );
     }
     if (thread.kind == ThreadKind.order) {
-      return riding && rider != null
-          ? Avatar(name: rider.name, tint: tintOf(rider.id), size: _size)
-          : const RoleIcon(Role.shopkeeper, size: _size);
+      final rider = riderWith(order);
+      return rider == null
+          ? const RoleIcon(Role.shopkeeper, size: _size)
+          : Avatar(name: rider.name, tint: tintOf(rider.id), size: _size);
     }
     return thread.agentName == null
         ? RoleIcon(
@@ -135,10 +137,8 @@ class _Closed extends StatelessWidget {
     children: [
       EmptyState(
         art: const Spot(SpotKind.messages),
-        title: 'This conversation is closed',
-        body: role == Role.rider
-            ? 'You can write to a customer while you have their order.'
-            : 'It is no longer on this phone.',
+        title: 'Chat closed',
+        body: role == Role.rider ? 'Chats end when the order is delivered.' : null,
         action: 'Go back',
         onAction: () => context.canPop() ? context.pop() : context.go(Paths.homeOf(role)),
       ),

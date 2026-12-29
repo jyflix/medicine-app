@@ -38,9 +38,9 @@ class _SupportPersonScreenState extends ConsumerState<SupportPersonScreen> with 
         children: [
           EmptyState(
             art: const Spot(SpotKind.team),
-            title: 'This account is gone',
-            body: 'It was deleted, or it never existed.',
-            action: 'See all customers',
+            title: 'Account not found',
+            body: 'It may have been deleted',
+            action: 'All customers',
             onAction: () => context.go(Paths.supportPeople),
           ),
         ],
@@ -51,6 +51,14 @@ class _SupportPersonScreenState extends ConsumerState<SupportPersonScreen> with 
     final delivers = person.role == Role.rider, buys = person.role == Role.customer;
     return AppPage(
       title: person.name,
+      actions: [
+        if (person.email case final email? when email.isNotEmpty)
+          RoundButton(
+            icon: Icons.mail_outline_rounded,
+            label: 'Email ${person.firstName}',
+            onTap: () => Launch.email(context, email).ignore(),
+          ),
+      ],
       bottom: person.phone.isEmpty
           ? null
           : CapsuleButton(
@@ -67,10 +75,8 @@ class _SupportPersonScreenState extends ConsumerState<SupportPersonScreen> with 
             delivers ? 'Deliveries' : 'Orders',
             child: facts.orders.isEmpty
                 ? _Quiet(
-                    delivers
-                        ? 'Nothing delivered in the last ${Engine.daysOnPhones} days.'
-                        : '${person.firstName} has not ordered in the last '
-                              '${Engine.daysOnPhones} days.',
+                    'No ${delivers ? 'deliveries' : 'orders'} in the last '
+                    '${Engine.daysOnPhones} days',
                   )
                 : Column(
                     spacing: Gap.m,
@@ -85,7 +91,7 @@ class _SupportPersonScreenState extends ConsumerState<SupportPersonScreen> with 
                         ),
                       if (facts.orders.length > _orders)
                         CapsuleButton(
-                          label: delivers ? 'Show more deliveries' : 'Show more orders',
+                          label: 'Show more',
                           tone: ButtonTone.soft,
                           onPressed: () => setState(() => _orders += _step),
                         ),
@@ -98,7 +104,7 @@ class _SupportPersonScreenState extends ConsumerState<SupportPersonScreen> with 
   }
 }
 
-/// Face, role and how to reach them. The name is the title of the page.
+/// Face, role and phone number. The name is the title of the page.
 class _Header extends StatelessWidget {
   const _Header(this.person);
 
@@ -116,7 +122,7 @@ class _Header extends StatelessWidget {
         child: Avatar(
           name: person.name,
           tint: person.tint,
-          size: 84,
+          size: 76,
           online: person.isActive ? rider?.online : null,
         ),
       ),
@@ -125,26 +131,32 @@ class _Header extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Text(person.role.label, style: context.text.titleLarge),
-        if (person.status == UserStatus.blocked) ...[
-          const SizedBox(height: Gap.s),
-          const Tag('Blocked', tone: Tone.bad, icon: Icons.block_rounded),
-          const SizedBox(height: Gap.xs),
-        ] else if (rider != null) ...[
-          const SizedBox(height: Gap.s),
-          Tag(rider.online ? 'On duty' : 'Off duty', tone: Tone.plain),
-          const SizedBox(height: Gap.xs),
-        ],
         const SizedBox(height: 2),
-        // An address in two pieces could not be read out.
-        WholeWords(
-          child: Text(
-            [
-              phoneLabel(person.phone),
-              if (person.email case final email? when email.isNotEmpty) email,
-              sinceOf(person),
-            ].join('\n'),
-            style: context.text.bodyMedium!.copyWith(color: context.pal.muted),
-          ),
+        Text(
+          phoneLabel(person.phone),
+          style: context.text.bodyMedium!.copyWith(color: context.pal.muted),
+        ),
+        const SizedBox(height: Gap.s),
+        Wrap(
+          spacing: 6,
+          runSpacing: 6,
+          children: [
+            if (person.status == UserStatus.blocked)
+              const Tag('Blocked', tone: Tone.bad, icon: Icons.block_rounded)
+            else if (rider != null)
+              Tag(
+                rider.online ? 'On duty' : 'Off duty',
+                tone: rider.online ? Tone.good : Tone.plain,
+              ),
+            // What the customer has to look out for.
+            if (rider != null)
+              Tag(
+                [rider.vehicle.label, if (rider.plate.isNotEmpty) rider.plate].join(' '),
+                tone: Tone.plain,
+              )
+            else
+              Tag('Joined ${monthLabel(person.createdAt)}', tone: Tone.plain),
+          ],
         ),
       ],
     );
@@ -185,8 +197,7 @@ class _TicketsState extends State<_Tickets> {
             key: ValueKey(t.id),
             title: t.subject,
             subtitle: [
-              if (t.topic.isNotEmpty) t.topic,
-              midSentence(dayLabel(t.createdAt, widget.now)),
+              dayLabel(t.createdAt, widget.now),
               if (!context.roomy) _standing(t).label.toLowerCase(),
             ].join(', '),
             trailing: context.roomy ? _standing(t) : null,
@@ -203,7 +214,7 @@ class _TicketsState extends State<_Tickets> {
   }
 
   Tag _standing(ChatThread t) => Tag(
-    t.isForPharmacist && t.status == TicketStatus.open ? 'Pharmacist' : t.status.atDesk,
+    t.isForPharmacist && t.status == TicketStatus.open ? 'With pharmacist' : t.status.atDesk,
     tone: switch (t.status) {
       TicketStatus.open when t.isForPharmacist => null,
       TicketStatus.open => Tone.warn,
@@ -266,7 +277,7 @@ class _Money extends ConsumerWidget {
           ],
         ),
         CapsuleButton(
-          label: 'Credit the wallet',
+          label: 'Add credit',
           icon: Icons.add_rounded,
           tone: ButtonTone.soft,
           onPressed: () => showCredit(context, person).ignore(),
@@ -299,7 +310,7 @@ class _LedgerState extends ConsumerState<_Ledger> {
         if (e.userId == widget.person.id && e.kind == _kind) e,
     ]..sort((a, b) => b.at.compareTo(a.at));
     return Section(
-      'Wallet and points',
+      'Transactions',
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         spacing: Gap.m,
@@ -316,11 +327,7 @@ class _LedgerState extends ConsumerState<_Ledger> {
             }),
           ),
           if (entries.isEmpty)
-            _Quiet(
-              _kind == LedgerKind.wallet
-                  ? 'Nothing has gone in or out of the wallet.'
-                  : 'No points earned or used.',
-            )
+            const _Quiet('No transactions yet')
           else
             LedgerPanel(
               entries: entries.take(_shown).toList(),

@@ -3,7 +3,6 @@ import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:pharmacy_core/pharmacy_core.dart';
 
-import '../../core/format.dart';
 import '../../core/kit.dart';
 import '../../core/state/reads.dart';
 import '../common/button_row.dart';
@@ -12,11 +11,9 @@ import '../staff/desk_views.dart';
 import '../staff/older_orders.dart';
 import '../staff/order_facts.dart' show CustomerNote;
 import '../staff/order_panels.dart';
-import '../staff/order_steps.dart' show customerOf;
 import '../staff/pulse.dart';
 import '../staff/refund_sheet.dart';
 import '../staff/section.dart';
-import '../staff/words.dart' show placedWords;
 import 'tickets.dart';
 
 /// Everything about one order that helps to answer a question about it: where it is, who has
@@ -39,9 +36,8 @@ class _SupportOrderScreenState extends ConsumerState<SupportOrderScreen> with Mi
         children: [
           EmptyState(
             art: const Spot(SpotKind.orders),
-            title: 'This order is not here',
-            body: 'It may be older than what this phone carries.',
-            action: 'See all orders',
+            title: 'Order not found',
+            action: 'All orders',
             onAction: () => context.go(Paths.supportOrders),
           ),
         ],
@@ -54,7 +50,6 @@ class _SupportOrderScreenState extends ConsumerState<SupportOrderScreen> with Mi
     ];
     return AppPage(
       title: order.number,
-      subtitle: placedWords(order, now),
       hero: Unfold(child: onRoad && order.address != null ? _Road(order) : null),
       bottom: _Next(order),
       children: [
@@ -68,17 +63,17 @@ class _SupportOrderScreenState extends ConsumerState<SupportOrderScreen> with Mi
                   key: ValueKey(t.id),
                   icon: Icons.forum_rounded,
                   title: t.subject,
-                  subtitle: 'Solved',
+                  trailing: const Tag('Solved', tone: Tone.good),
                   onTap: () => context.push<void>(Paths.supportTicket(t.id)).ignore(),
                 ),
             ],
           ),
         _People(order),
         if (order.customerNote.isNotEmpty) CustomerNote(order),
-        Section(packs(order.units), child: OrderLinesPanel(lines: order.lines)),
+        Section('Items', child: OrderLinesPanel(lines: order.lines)),
         BillPanel(bill: order.bill, refunded: order.refunded),
         Section(
-          'What happened',
+          'Order updates',
           child: Panel(
             child: OrderTimeline(order: order, me: ref.watch(sessionProvider)?.userId, now: now),
           ),
@@ -103,7 +98,7 @@ class _Next extends ConsumerWidget {
         : phone.isEmpty
         ? null
         : CapsuleButton(
-            label: 'Call ${customerOf(order)}',
+            label: 'Call',
             icon: Icons.call_rounded,
             celebrate: false,
             onPressed: () => Launch.call(context, phone),
@@ -117,7 +112,7 @@ class _Next extends ConsumerWidget {
       tone: ButtonTone.soft,
       onPressed: () => showRefund(context, order).ignore(),
     );
-    return ButtonRow(buttons: [(2, refund), if (write != null) (3, write)]);
+    return ButtonRow(least: 240, buttons: [(1, refund), if (write != null) (1, write)]);
   }
 }
 
@@ -166,7 +161,7 @@ class _People extends ConsumerWidget {
     // The number is on the order. If it is missing there, the account may have it.
     final phone = who.phone.isEmpty ? account?.phone ?? '' : who.phone;
     return ContactRow(
-      contact: Contact(id: who.id, name: who.name, phone: phone, detail: who.detail),
+      contact: Contact(id: who.id, name: who.name, phone: phone),
       what: what,
       onTap: account == null
           ? null

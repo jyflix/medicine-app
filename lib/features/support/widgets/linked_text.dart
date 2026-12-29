@@ -86,5 +86,7 @@ class _LinkedTextState extends State<LinkedText> {
             ),
       ],
     ),
+    // A bubble is no wider than its longest line.
+    textWidthBasis: TextWidthBasis.longestLine,
   );
 }

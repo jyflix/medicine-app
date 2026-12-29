@@ -14,6 +14,60 @@ import 'typing.dart';
 
 // Everything in a conversation that is not a message.
 
+/// A small capsule in the middle, for something that nobody wrote.
+class _Note extends StatelessWidget {
+  const _Note(this.words, {this.more, this.icon, this.back, this.ink});
+
+  final String words;
+
+  /// A second line below the words, less loud.
+  final String? more;
+  final IconData? icon;
+
+  /// Its colours. Without them it is as quiet as a day.
+  final Color? back, ink;
+
+  @override
+  Widget build(BuildContext context) {
+    final pal = context.pal, ink = this.ink ?? pal.muted;
+    final style = context.text.labelMedium!.copyWith(color: ink);
+    return Center(
+      child: DecoratedBox(
+        decoration: BoxDecoration(
+          color: back ?? pal.surface,
+          borderRadius: BorderRadius.circular(16),
+        ),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            spacing: 6,
+            children: [
+              if (icon != null) Icon(icon, size: 16, color: ink),
+              Flexible(
+                child: Text.rich(
+                  TextSpan(
+                    text: words,
+                    children: [
+                      if (more != null)
+                        TextSpan(
+                          text: '\n$more',
+                          style: const TextStyle(fontWeight: FontWeight.w400),
+                        ),
+                    ],
+                  ),
+                  textAlign: more == null ? TextAlign.center : TextAlign.start,
+                  style: style,
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
 /// The day from here on.
 class DayMark extends ConsumerWidget {
   const DayMark(this.day, {super.key, this.arrival});
@@ -30,11 +84,7 @@ class DayMark extends ConsumerWidget {
       opacity: after,
       child: Padding(
         padding: const EdgeInsets.only(top: Gap.xl, bottom: Gap.xs),
-        child: Text(
-          dayLabel(day, ref.watch(clockProvider)()),
-          textAlign: TextAlign.center,
-          style: context.text.labelMedium!.copyWith(color: context.pal.muted),
-        ),
+        child: _Note(dayLabel(day, ref.watch(clockProvider)())),
       ),
     ),
   );
@@ -47,26 +97,14 @@ class NewsMark extends StatelessWidget {
   final int howMany;
 
   @override
-  Widget build(BuildContext context) {
-    final line = Expanded(child: Divider(color: context.pal.primaryText.withValues(alpha: 0.35)));
-    return Padding(
-      padding: const EdgeInsets.only(top: Gap.l, bottom: Gap.xs),
-      child: Row(
-        spacing: Gap.m,
-        children: [
-          line,
-          Flexible(
-            flex: 0,
-            child: Text(
-              count(howMany, 'new message'),
-              style: context.text.labelMedium!.copyWith(color: context.pal.primaryText),
-            ),
-          ),
-          line,
-        ],
-      ),
-    );
-  }
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.only(top: Gap.l, bottom: Gap.xs),
+    child: _Note(
+      count(howMany, 'new message'),
+      back: context.pal.primary,
+      ink: context.pal.onPrimary,
+    ),
+  );
 }
 
 /// Money that went back. Whoever takes over the conversation does not have to look for it.
@@ -77,25 +115,19 @@ class RefundMark extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final good = context.pal.good, small = context.text.labelMedium!.copyWith(color: good);
-    final words = [
-      '${refund.sum} refunded ${refund.how.phrase}',
-      if (refund.reason.isNotEmpty) asPart(refund.reason),
-    ].join(', ');
+    final pal = context.pal, why = refund.reason;
+    final words = '${refund.sum} refunded ${refund.how.phrase}';
     final line = Padding(
       padding: const EdgeInsets.only(top: Gap.l, bottom: Gap.xs),
       child: Semantics(
-        label: '$words. Only the team sees this',
+        label: [words, if (why.isNotEmpty) why, 'Only the team sees this'].join('. '),
         excludeSemantics: true,
-        child: Row(
-          mainAxisAlignment: MainAxisAlignment.center,
-          spacing: 6,
-          children: [
-            Icon(refund.how.icon, size: 16, color: good),
-            Flexible(
-              child: Text(words, textAlign: TextAlign.center, style: small),
-            ),
-          ],
+        child: _Note(
+          words,
+          more: why.isEmpty ? null : asLine(why),
+          icon: refund.how.icon,
+          back: pal.goodSoft,
+          ink: pal.good,
         ),
       ),
     );
@@ -116,7 +148,7 @@ class NextMark extends StatelessWidget {
     index: 2,
     child: Padding(
       padding: const EdgeInsets.only(top: Gap.l),
-      child: Text(words, style: context.text.bodySmall),
+      child: _Note(words),
     ),
   );
 }
@@ -195,7 +227,7 @@ class _SolvedMarkState extends State<SolvedMark> with TickerProviderStateMixin {
         Icon(Icons.check_circle_rounded, size: 18, color: pal.good),
         Flexible(
           child: Text(
-            widget.mine ? 'Solved. Write again if you still need help.' : 'Marked as solved',
+            widget.mine ? 'Solved. Reply to reopen' : 'Marked as solved',
             style: context.text.labelMedium!.copyWith(color: pal.good),
           ),
         ),
@@ -397,15 +429,21 @@ class NothingYet extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Center(
     child: SingleChildScrollView(
-      padding: const EdgeInsets.symmetric(horizontal: Gap.page),
-      child: EmptyState(
-        // With large letters there is only room for the words.
-        art: context.roomy ? const Spot(SpotKind.messages, size: 140) : const SizedBox.shrink(),
-        title: 'No messages yet',
-        body: switch (me.role) {
-          Role.customer => 'The pharmacy reads what you write here, and so does your rider.',
-          _ => '${firstNameOf(thread.customerName)} gets a notification when you write.',
-        },
+      padding: const EdgeInsets.all(Gap.page),
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 340),
+        child: Panel(
+          padding: EdgeInsets.zero,
+          child: EmptyState(
+            // With large letters there is only room for the words.
+            art: context.roomy ? const Spot(SpotKind.messages, size: 130) : const SizedBox.shrink(),
+            title: 'No messages yet',
+            body: switch (me.role) {
+              Role.customer => 'Your pharmacy and your rider read this chat.',
+              _ => '${firstNameOf(thread.customerName)} gets a notification.',
+            },
+          ),
+        ),
       ),
     ),
   );

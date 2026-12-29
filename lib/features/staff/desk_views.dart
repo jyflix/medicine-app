@@ -7,7 +7,6 @@ import '../../core/kit.dart';
 import '../../core/state/reads.dart';
 import 'desk.dart';
 import 'minute_builder.dart';
-import 'order_steps.dart' show customerOf;
 
 /// Whoever asked, on everything that stands for their ticket. It travels along when the
 /// ticket is opened, and back.
@@ -56,7 +55,7 @@ class WaitingPill extends StatelessWidget {
       child: Padding(
         padding: const EdgeInsets.all(2),
         child: Tag(
-          waited.inMinutes < 1 ? 'Just now' : spanLabel(waited),
+          waited.inMinutes < 1 ? 'Now' : spanLabel(waited),
           tone: toneOfWaiting(waited),
           icon: Icons.schedule_rounded,
         ),
@@ -75,10 +74,9 @@ class WriteButton extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final asked = ref.watch(askedAboutProvider)[order.id], since = asked?.waitingSince;
-    final name = customerOf(order);
     if (since == null) {
       return CapsuleButton(
-        label: 'Write to $name',
+        label: 'Message',
         icon: Icons.chat_bubble_rounded,
         celebrate: false,
         onPressed: () => openConversation(context, ref, order),
@@ -93,7 +91,7 @@ class WriteButton extends ConsumerWidget {
             clipBehavior: Clip.none,
             children: [
               CapsuleButton(
-                label: 'Answer $name',
+                label: 'Reply',
                 icon: Icons.reply_rounded,
                 celebrate: false,
                 onPressed: () => openConversation(context, ref, order),

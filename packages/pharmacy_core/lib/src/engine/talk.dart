@@ -100,8 +100,8 @@ extension Talk on Engine {
       Engine._refuse(
         'no-account',
         o.customer.id.isEmpty
-            ? '${o.customer.name} ordered by phone and has no account. Please call them.'
-            : 'This customer has closed their account.',
+            ? '${o.customer.name} ordered by phone and has no account. Call them.'
+            : 'This customer deleted their account.',
       );
     }
     if (_chatOf(o) case final old?) {
@@ -140,7 +140,7 @@ extension Talk on Engine {
               t.status != TicketStatus.resolved,
         );
     if (unsolved.length >= 10) {
-      Engine._refuse('too-many', 'You already have 10 open requests. Please reply in one of them.');
+      Engine._refuse('too-many', 'You already have 10 open requests. Reply in one of them.');
     }
     final thread = _put(
       Col.threads,
@@ -178,10 +178,7 @@ extension Talk on Engine {
       Engine._refuse('done', 'You already reported this.');
     }
     if (reports.where((t) => t.status != TicketStatus.resolved).length >= 10) {
-      Engine._refuse(
-        'too-many',
-        'You already reported 10 things. Please wait until the pharmacy has looked at them.',
-      );
+      Engine._refuse('too-many', 'You already reported 10 things. Wait until they are reviewed.');
     }
 
     final Actor who = (id: me.id, role: me.role);
@@ -214,7 +211,7 @@ extension Talk on Engine {
       args,
       'text',
       or: '',
-      need: isOther ? 'Say in a few words what is wrong with it.' : null,
+      need: isOther ? 'Describe the problem.' : null,
       lines: true,
     );
     final report = _put(

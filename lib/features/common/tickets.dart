@@ -30,9 +30,12 @@ extension TicketWords on ChatThread {
     final agent = agentName?.split(' ').first;
     return switch (status) {
       TicketStatus.resolved => (label: 'Solved', icon: Icons.check_rounded),
-      TicketStatus.waiting => (label: '${agent ?? 'We'} answered', icon: Icons.reply_rounded),
+      TicketStatus.waiting => (
+        label: agent == null ? 'Replied' : '$agent replied',
+        icon: Icons.reply_rounded,
+      ),
       TicketStatus.open => (
-        label: agent == null ? 'We have it' : '$agent is on it',
+        label: agent == null ? 'Received' : 'With $agent',
         icon: agent == null ? Icons.schedule_rounded : Icons.support_agent_rounded,
       ),
     };

@@ -12,6 +12,7 @@ class ChatBar extends StatelessWidget {
     required this.title,
     required this.short,
     this.subtitle = '',
+    this.typing,
     this.face,
     this.actions = const [],
     this.onTitle,
@@ -23,7 +24,10 @@ class ChatBar extends StatelessWidget {
   /// Stands for the [title] when letters are very large: a first name, an order number.
   final String short;
 
-  /// A picture of the other side, 42 wide. Makes way on narrow phones and for large text.
+  /// Says that somebody writes right now, in the place of the [subtitle].
+  final String? typing;
+
+  /// A picture of the other side, 42 wide. Only very large letters need its room.
   final Widget? face;
 
   /// Up to two round buttons.
@@ -35,7 +39,7 @@ class ChatBar extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final pal = context.pal, scale = MediaQuery.textScalerOf(context).scale(1);
+    final pal = context.pal, below = typing ?? subtitle;
     return MediaQuery.withClampedTextScaling(
       maxScaleFactor: 1.6,
       child: ColoredBox(
@@ -54,21 +58,32 @@ class ChatBar extends StatelessWidget {
                     semanticsLabel: title,
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
-                    style: context.text.titleLarge,
+                    style: context.text.titleMedium,
                   ),
                 ),
-                if (subtitle.isNotEmpty)
-                  Text(
-                    subtitle,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: context.text.bodySmall,
+                if (below.isNotEmpty)
+                  Swap(
+                    alignment: AlignmentDirectional.centerStart,
+                    waits: true,
+                    // Three grains in the conversation say the same.
+                    child: ExcludeSemantics(
+                      key: ValueKey(typing != null),
+                      excluding: typing != null,
+                      child: Text(
+                        below,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: typing == null
+                            ? context.text.bodySmall
+                            : context.text.bodySmall!.copyWith(color: pal.primaryText),
+                      ),
+                    ),
                   ),
               ],
             );
             final names = Row(
               children: [
-                if (face != null && box.maxWidth / scale > 300) ...[
+                if (face != null && context.roomy) ...[
                   ExcludeSemantics(child: face),
                   const SizedBox(width: 10),
                 ],

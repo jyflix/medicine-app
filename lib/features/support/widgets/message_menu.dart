@@ -9,7 +9,6 @@ import 'package:pharmacy_core/pharmacy_core.dart';
 import '../../../core/kit.dart';
 import '../../common/report.dart';
 import '../../common/tickets.dart';
-import '../chats.dart';
 
 void copyMessage(BuildContext context, ChatMessage message) {
   Haptics.tick();
@@ -28,7 +27,7 @@ Future<void> showMessageMenu(
   final report = ref.read(ticketsProvider).where((t) => t.reportedId == message.id).firstOrNull;
   final chosen = await showAppSheet<VoidCallback>(
     context,
-    title: 'Message from ${firstNameOf(message.senderName)}',
+    title: 'Message',
     padding: EdgeInsets.zero,
     builder: (sheet) => RowsAlike(
       child: Column(
@@ -43,7 +42,6 @@ Future<void> showMessageMenu(
             PanelRow(
               icon: Icons.flag_outlined,
               title: 'Report',
-              subtitle: 'If it does not belong here',
               onTap: () => Navigator.pop(
                 sheet,
                 () => showReport(context, message.id, threadId: threadId).ignore(),
@@ -52,8 +50,8 @@ Future<void> showMessageMenu(
           else
             PanelRow(
               icon: Icons.flag_rounded,
-              title: 'You reported it',
-              subtitle: report.state.label,
+              title: 'Reported',
+              value: report.state.label,
               onTap: () =>
                   Navigator.pop(sheet, () => context.push<void>(Paths.chat(report.id)).ignore()),
             ),

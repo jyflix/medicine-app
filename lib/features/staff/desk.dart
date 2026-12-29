@@ -174,7 +174,7 @@ final class HeldChanges extends Notifier<Map<String, HeldChange>> {
       if (!overlay.mounted) continue;
       Toast.show(
         overlay.context,
-        '${firstNameOf(thread.customerName)} wrote again, so it stays open',
+        '${firstNameOf(thread.customerName)} replied, ticket still open',
         icon: Icons.chat_bubble_rounded,
         on: overlay,
       );
@@ -227,31 +227,26 @@ final class TicketHand {
   }
 
   /// Makes a ticket mine, [quiet] when that goes without saying.
-  void take(ChatThread ticket, {bool quiet = false}) => _do(
-    ticket,
-    'You help ${firstNameOf(ticket.customerName)} now',
-    Icons.support_agent_rounded,
-    take: true,
-    quiet: quiet,
-  );
+  void take(ChatThread ticket, {bool quiet = false}) =>
+      _do(ticket, 'Assigned to you', Icons.support_agent_rounded, take: true, quiet: quiet);
 
   /// Lets go of a ticket, for whoever has time first.
   void giveBack(ChatThread ticket) {
     // Nobody has heard yet that it was taken.
     if (_held._justTook(ticket.id)) return _held.undo(ticket.id);
-    _do(ticket, 'Given back', Icons.move_to_inbox_rounded, giveBack: true);
+    _do(ticket, 'Unassigned', Icons.person_remove_rounded, giveBack: true);
   }
 
   /// Hands a ticket to the shop, because only a pharmacist can say something about a medicine.
   void toPharmacist(ChatThread ticket) =>
-      _do(ticket, 'Passed on', Icons.medication_rounded, topic: pharmacistTopic);
+      _do(ticket, 'Sent to pharmacist', Icons.medication_rounded, topic: pharmacistTopic);
 
   /// Marks a ticket as solved. The customer hears of it once it cannot be undone any more.
   /// A page that shows it, with the way back, does it [quiet]. When it is solved with [words]
   /// that are still on their way, it stays open if they do not get through.
   void solve(ChatThread ticket, {bool quiet = false, Future<bool>? words}) => _do(
     ticket,
-    'Solved for ${firstNameOf(ticket.customerName)}',
+    'Marked as solved',
     Icons.check_rounded,
     status: TicketStatus.resolved,
     quiet: quiet,
@@ -262,7 +257,7 @@ final class TicketHand {
   void reopen(ChatThread ticket, {bool quiet = false}) {
     // As long as nobody has heard that it was solved, nobody has to hear of this either.
     if (_held._justSolved(ticket.id)) return _held.undo(ticket.id);
-    _do(ticket, 'Open again', Icons.replay_rounded, status: TicketStatus.open, quiet: quiet);
+    _do(ticket, 'Ticket reopened', Icons.replay_rounded, status: TicketStatus.open, quiet: quiet);
   }
 }
 
@@ -329,7 +324,7 @@ ChatThread? nextTicket(Iterable<ChatThread> open, {required String after, requir
 extension TicketStatusWords on TicketStatus {
   /// What it means for whoever sits at the desk. The customer sees the other side of it.
   String get atDesk => switch (this) {
-    TicketStatus.open => 'To answer',
+    TicketStatus.open => 'Open',
     TicketStatus.waiting => 'Answered',
     TicketStatus.resolved => 'Solved',
   };

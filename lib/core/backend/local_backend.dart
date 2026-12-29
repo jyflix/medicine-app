@@ -46,6 +46,7 @@ final class LocalBackend implements Backend {
 
   final _changes = StreamController<Set<Col<Entity>>>.broadcast(sync: true);
   final _session = ValueNotifier<Session?>(null);
+  final _writers = ValueNotifier<Map<String, Writer>>(const {});
 
   @override
   final Db db = Db();
@@ -64,8 +65,17 @@ final class LocalBackend implements Backend {
   set lively(bool on) {
     _lively = on;
     _pilot?.stop();
-    if (on) (_pilot ??= DemoAutopilot(engine, playing: () => _session.value?.role)).start();
+    if (!on) return;
+    final pilot = _pilot ??= DemoAutopilot(
+      engine,
+      playing: () => _session.value?.role,
+      onWriting: (now) => _writers.value = now,
+    );
+    pilot.start();
   }
+
+  /// Which of them is writing in which conversation. Nobody is while they rest.
+  ValueListenable<Map<String, Writer>> get writers => _writers;
 
   @override
   Future<void> open() async {
@@ -286,6 +296,7 @@ final class LocalBackend implements Backend {
     await _feed?.cancel();
     await _changes.close();
     _session.dispose();
+    _writers.dispose();
   }
 }
 

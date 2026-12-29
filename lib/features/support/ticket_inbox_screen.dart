@@ -38,7 +38,7 @@ class _TicketInboxScreenState extends ConsumerState<TicketInboxScreen> {
   @override
   Widget build(BuildContext context) {
     final by = ref.watch(ticketsByStatusProvider), words = _search.text.trim();
-    final waiting = by[TicketStatus.open]!.length, role = ref.watch(roleProvider);
+    final role = ref.watch(roleProvider);
     // An admin can answer them, so there they are among the others.
     final passedOn = role == Role.support
         ? ref.watch(atThePharmacistProvider)
@@ -46,9 +46,6 @@ class _TicketInboxScreenState extends ConsumerState<TicketInboxScreen> {
     return AppPage(
       controller: _scroll,
       title: 'Tickets',
-      subtitle: waiting == 0
-          ? 'Nobody is waiting'
-          : '${count(waiting, 'person', 'people')} waiting',
       actions: [
         if (role == Role.support)
           RoundButton(
@@ -63,7 +60,7 @@ class _TicketInboxScreenState extends ConsumerState<TicketInboxScreen> {
           child: SliverToBoxAdapter(
             child: SearchPill(
               controller: _search,
-              hint: context.roomy ? 'Name, order number or words' : 'Search',
+              hint: context.roomy ? 'Search tickets' : 'Search',
               heroTag: null,
               onChanged: (_) => setState(() {}),
             ),
@@ -84,7 +81,12 @@ class _TicketInboxScreenState extends ConsumerState<TicketInboxScreen> {
                   child: CapsuleTabs<TicketStatus>(
                     options: [
                       for (final status in TicketStatus.values)
-                        Choice(status, status.atDesk, badge: by[status]!.length),
+                        Choice(
+                          status,
+                          status.atDesk,
+                          // Only of these it matters how many are left.
+                          badge: status == TicketStatus.open ? by[status]!.length : null,
+                        ),
                     ],
                     value: _tab,
                     onChanged: _show,
@@ -107,7 +109,7 @@ class _TicketInboxScreenState extends ConsumerState<TicketInboxScreen> {
             const PageSliver(
               top: Gap.xl,
               bottom: Gap.m,
-              child: SliverToBoxAdapter(child: SectionTitle('With the pharmacist')),
+              child: SliverToBoxAdapter(child: SectionTitle('With pharmacist')),
             ),
             PageSliver(
               top: 0,
@@ -128,20 +130,19 @@ class _TicketInboxScreenState extends ConsumerState<TicketInboxScreen> {
   Widget _nothing(Map<TicketStatus, List<ChatThread>> by) => switch (_tab) {
     TicketStatus.open => const EmptyState(
       art: Spot(SpotKind.allDone),
-      title: 'Everybody has an answer',
-      body: 'New questions show up here by themselves.',
+      title: 'All caught up',
+      body: 'New tickets appear here',
     ),
     TicketStatus.waiting => EmptyState(
       art: const Spot(SpotKind.waiting),
-      title: 'Nobody has to write back',
-      body: 'Answered tickets wait here until the customer is happy.',
-      action: by[TicketStatus.open]!.isEmpty ? null : 'See whom to answer',
+      title: 'No answered tickets',
+      action: by[TicketStatus.open]!.isEmpty ? null : 'Open tickets',
       onAction: () => _show(TicketStatus.open),
     ),
     TicketStatus.resolved => const EmptyState(
       art: Spot(SpotKind.messages),
-      title: 'Nothing solved yet',
-      body: 'Push a ticket to the left when it is solved.',
+      title: 'No solved tickets',
+      body: 'Swipe a ticket left to solve it',
     ),
   };
 
@@ -153,10 +154,10 @@ class _TicketInboxScreenState extends ConsumerState<TicketInboxScreen> {
         child: tickets.isEmpty
             ? const EmptyState(
                 art: Spot(SpotKind.search),
-                title: 'No ticket matches that',
-                body: 'Try a name, an order number, or a word they used.',
+                title: 'No results',
+                body: 'Try a name or an order number',
               )
-            : Text(count(tickets.length, 'ticket'), style: context.text.titleLarge),
+            : SectionTitle(count(tickets.length, 'ticket')),
       ),
     ),
     PageSliver(

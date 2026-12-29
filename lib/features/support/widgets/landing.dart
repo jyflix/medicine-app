@@ -7,6 +7,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../../core/kit.dart';
 import '../chats.dart' show DayLine, Say;
+import 'typing.dart';
 
 // How a new message gets to its place. `Arrivals` notices it and gives it an `Arrival`, which
 // knows the spot it starts from. `Landing` opens up room for it in the list, and `BubbleShape`
@@ -27,6 +28,9 @@ final class Arrival {
   /// The height the conversation already had for it.
   final double room;
 
+  /// The same way, into the place that the grains leave.
+  Arrival _insteadOfGrains() => Arrival(from: from, color: color, room: TypingCapsule.room);
+
   /// Scrolling back to a message must not make it arrive once more.
   bool _over = false;
 }
@@ -43,7 +47,8 @@ final class Arrivals {
   /// How the line with this key got here. Null when it has always been there.
   Arrival? operator [](String key) => _ways[key];
 
-  /// Returns how many came in below what somebody is reading further up.
+  /// Returns how many came in below what somebody is reading further up. The first message after
+  /// the other side was [writing] takes the place of the grains, whoever wrote it.
   int meet(
     List<Say> says, {
     required String me,
@@ -52,7 +57,8 @@ final class Arrivals {
     required Arrival Function() fromGrains,
   }) {
     // Those that are there when the conversation opens have been there before.
-    final before = !_begun, answered = _wrote && !writing;
+    final before = !_begun;
+    var grainsGo = _wrote && !writing;
     _begun = true;
     _wrote = writing;
     var below = 0;
@@ -61,15 +67,18 @@ final class Arrivals {
       final today = DayLine(message.at).key, begins = today != day;
       day = today;
       if (!_known.add(key) || before) continue;
+      final Arrival way;
       if (message.senderId == me) {
-        _ways[key] = leaving ?? Arrival();
+        way = leaving ?? Arrival();
         leaving = null;
       } else if (atEnd) {
-        _ways[key] = answered ? fromGrains() : Arrival();
+        way = grainsGo ? fromGrains() : Arrival();
       } else {
         below++;
         continue;
       }
+      _ways[key] = grainsGo ? way._insteadOfGrains() : way;
+      grainsGo = false;
       // The first message of a day brings the day along.
       if (begins) _ways[today] = Arrival();
     }

@@ -28,8 +28,8 @@ class Reported extends ConsumerWidget {
         child: Text(
           // Every review is on the owner's phone, and the only way it goes is with its writer.
           report.reportedIn == null
-              ? 'This review is gone, together with the account of whoever wrote it.'
-              : 'What was reported is no longer on this phone.',
+              ? 'This review was deleted with its account.'
+              : 'This message is no longer on this phone.',
           style: context.text.bodyMedium,
         ),
       );
@@ -63,17 +63,17 @@ class Reported extends ConsumerWidget {
               if (chat != null)
                 PanelRow(
                   icon: Icons.forum_outlined,
-                  title: 'Read the conversation',
-                  subtitle: chat.orderNumber == null ? chat.subject : 'Order ${chat.orderNumber}',
+                  title: 'Open chat',
                   onTap: () => context.push<void>(Paths.chat(chat.id)).ignore(),
                 ),
               if (writer != null && writer.id != ref.watch(sessionProvider)?.userId)
                 PanelRow(
                   leading: rowFace(context, name: writer.name, tint: writer.tint, size: 42),
                   title: writer.name,
-                  subtitle: writer.status == UserStatus.blocked
-                      ? 'Wrote it, and is blocked'
-                      : 'Wrote it. On their page you can block them',
+                  subtitle: [
+                    review == null ? 'Sender' : 'Reviewer',
+                    if (writer.status == UserStatus.blocked) 'blocked',
+                  ].join(', '),
                   onTap: () => context.push<void>(Paths.adminPerson(writer.id)).ignore(),
                 ),
             ],

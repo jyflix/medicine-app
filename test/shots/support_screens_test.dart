@@ -2,10 +2,10 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:image_picker/image_picker.dart' show XFile;
 import 'package:material_ui/material_ui.dart';
 import 'package:pharmacy/core/kit.dart';
-import 'package:pharmacy/core/state/settings.dart';
 import 'package:pharmacy/features/admin/admin_paths.dart';
 import 'package:pharmacy/features/support/widgets/bubble.dart';
 import 'package:pharmacy/features/support/widgets/ticket_card.dart';
+import 'package:pharmacy/features/support/widgets/typing.dart';
 import 'package:pharmacy_core/pharmacy_core.dart';
 
 import '../kit/services_test.dart' show FakePicker, develop, phoneJpeg;
@@ -544,13 +544,16 @@ void main() {
 
     testWidgets('sending, $look', (tester) async {
       final app = await startApp(tester, role: Role.support, path: Paths.supportHome, dark: dark);
-      app.container.read(settingsProvider.notifier).change((s) => s.copyWith(lively: true));
+      app.backend.lively = true;
       await app.push(Paths.supportTicket(wrongItem(app).id));
       await tester.enterText(find.byType(TextField), 'I am sorry about that. Which item was it?');
       await tester.pump(const Duration(milliseconds: 400));
       await tester.tap(find.bySemanticsLabel('Send'));
       await filmstrip(tester, 'support_strip_send_$look', strip, columns: 5, crop: lower);
-      await tester.pump(const Duration(seconds: 3));
+      for (var i = 0; i < 80 && find.byType(TypingCapsule).evaluate().isEmpty; i++) {
+        await tester.pump(const Duration(milliseconds: 50));
+      }
+      await tester.pump(const Duration(milliseconds: 500));
       await shot(tester, 'support_chat_writing_$look');
       for (var i = 0; i < 600 && wrongItem(app).messages.length < 3; i++) {
         await tester.pump(const Duration(milliseconds: 50));

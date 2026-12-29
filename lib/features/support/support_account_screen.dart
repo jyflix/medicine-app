@@ -67,7 +67,7 @@ class _Person extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Pressable(
     onTap: () => context.push<void>(Paths.profile).ignore(),
-    label: '${me.name}, ${phoneLabel(me.phone)}, your details',
+    label: '${me.name}, ${phoneLabel(me.phone)}, edit profile',
     depth: 0.98,
     child: Padding(
       padding: const EdgeInsets.only(bottom: Gap.xs),
@@ -126,7 +126,7 @@ class _Day extends StatelessWidget {
               figure: RollingNumber(value: day.solved, style: StatTile.figureStyle),
             ),
             StatTile(
-              label: 'First reply',
+              label: 'Avg wait',
               icon: Icons.timer_rounded,
               value: first == null ? '-' : spanLabel(first),
             ),

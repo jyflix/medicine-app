@@ -30,7 +30,7 @@ class ProductCard extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final text = context.text, roomy = context.roomy;
-    final picture = MedicineArt.product(product, size: 58);
+    final picture = MedicineArt.product(product, size: 52);
     final words = Column(
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -45,13 +45,13 @@ class ProductCard extends ConsumerWidget {
       width: width,
       child: Panel(
         radius: 18,
-        padding: const EdgeInsets.fromLTRB(10, 10, 14, 10),
+        padding: const EdgeInsets.fromLTRB(10, 10, 12, 10),
         onTap: () => _open(context, ref, product),
         label: _named(product),
         // Large letters take the whole width.
         child: roomy
             ? Row(
-                spacing: Gap.m,
+                spacing: 10,
                 children: [
                   picture,
                   Expanded(child: words),
@@ -76,14 +76,13 @@ class ProductStrip extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final text = context.text, roomy = context.roomy;
-    final price = Text('${product.price}', style: text.titleSmall);
     return Panel(
       radius: Corner.m,
       padding: const EdgeInsets.fromLTRB(12, 9, 10, 9),
       onTap: () => _open(context, ref, product),
       label: '${_named(product)}. Opens the product',
       child: Row(
-        spacing: Gap.s,
+        spacing: Gap.m,
         children: [
           if (roomy) MedicineArt.product(product, size: 42),
           Expanded(
@@ -97,19 +96,15 @@ class ProductStrip extends ConsumerWidget {
                   overflow: TextOverflow.ellipsis,
                   style: text.titleSmall,
                 ),
-                if (roomy)
-                  Text(
-                    product.pack,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: text.bodySmall,
-                  )
-                else
-                  price,
+                Text(
+                  product.pack,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: text.bodySmall,
+                ),
               ],
             ),
           ),
-          if (roomy) price,
           Icon(Icons.chevron_right_rounded, color: context.pal.muted),
         ],
       ),

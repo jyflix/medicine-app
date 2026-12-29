@@ -19,8 +19,8 @@ Future<void> askPharmacist(
   final question = await askText(
     context,
     title: 'Ask the pharmacist',
-    body: 'The answer comes as a message in the app. The help team can read along.',
-    hint: 'What would you like to know?',
+    body: 'You get a reply in the app. Support can read it too.',
+    hint: 'Your question',
     confirm: 'Send',
     initial: text,
     maxLength: 500,
@@ -39,7 +39,7 @@ Future<void> askPharmacist(
   });
 }
 
-/// A quiet way to a person, at the end of what the app can say itself.
+/// The way to a person, at the end of what the app can say itself.
 class AskLine extends StatelessWidget {
   const AskLine(this.words, {super.key, required this.onTap});
 
@@ -48,17 +48,13 @@ class AskLine extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Center(
-    child: Pressable(
-      onTap: onTap,
-      shape: const StadiumBorder(),
-      child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: Gap.l, vertical: 15),
-        child: Text(
-          words,
-          textAlign: TextAlign.center,
-          style: context.text.labelLarge!.copyWith(color: context.pal.primaryText),
-        ),
-      ),
+    child: CapsuleButton(
+      label: words,
+      tone: ButtonTone.soft,
+      small: true,
+      expand: false,
+      celebrate: false,
+      onPressed: onTap,
     ),
   );
 }

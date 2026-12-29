@@ -190,7 +190,7 @@ class _Behind extends StatelessWidget {
                       minHeight: 0,
                       maxWidth: wide,
                       child: Padding(
-                        padding: const EdgeInsets.symmetric(horizontal: 22),
+                        padding: const EdgeInsets.symmetric(horizontal: 18),
                         child: Column(
                           mainAxisSize: MainAxisSize.min,
                           spacing: 6,

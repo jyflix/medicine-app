@@ -369,7 +369,7 @@ void main() {
         final fault = await w.refuses('no-account', () => w.as(user).orderChat(o.id));
         expect(
           fault.message,
-          'Mrs. Pinto ordered by phone and has no account. Please call them.',
+          'Mrs. Pinto ordered by phone and has no account. Call them.',
           reason: user,
         );
       }
