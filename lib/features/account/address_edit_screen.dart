@@ -235,6 +235,8 @@ class _EditorState extends ConsumerState<_Editor> {
             Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
+                const _UsedOnce(),
+                const SizedBox(height: Gap.l),
                 Shaker(
                   key: _hint,
                   child: PinPlace(at: _at, shop: widget.shop, missing: _missing),
@@ -388,6 +390,33 @@ String? _checkPincode(String? pincode) => RegExp(r'^[1-9]\d{5}$').hasMatch(pinco
     : pincode!.length < 6
     ? 'A PIN code has 6 digits.'
     : 'Check this PIN code.';
+
+/// What "Use my location" does. It stands right below that button, so everybody can read it before
+/// the phone asks its own question.
+class _UsedOnce extends StatelessWidget {
+  const _UsedOnce();
+
+  @override
+  Widget build(BuildContext context) => Row(
+    crossAxisAlignment: CrossAxisAlignment.start,
+    children: [
+      if (context.roomy) ...[
+        // In line with the picture and the words of the place below.
+        SizedBox(
+          width: 46,
+          child: Icon(Icons.my_location_rounded, size: 20, color: context.pal.primaryText),
+        ),
+        const SizedBox(width: 14),
+      ],
+      Expanded(
+        child: Text(
+          'Your location is used once, to put the pin at your door.',
+          style: context.text.bodySmall,
+        ),
+      ),
+    ],
+  );
+}
 
 /// The top edge of the page, lying over the map like a sheet of paper.
 class _Lip extends StatelessWidget {

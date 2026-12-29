@@ -62,6 +62,18 @@ void main() {
     ]);
     await app.settle();
   });
+  for (final (look, text) in const [('small', 1.0), ('small_large', 2.0)]) {
+    testWidgets('a new address, $look', (tester) async {
+      await startApp(
+        tester,
+        role: Role.customer,
+        path: Paths.newAddress,
+        size: const Size(320, 640),
+        text: text,
+      );
+      await shot(tester, 'account_address_new_$look');
+    });
+  }
   for (final dark in [false, true]) {
     final look = dark ? 'dark' : 'light';
     testWidgets('addresses, $look', (tester) async {

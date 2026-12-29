@@ -422,6 +422,22 @@ void main() {
       await app.settle();
     }
 
+    for (final (name, size, text) in const [
+      ('a phone', Size(390, 844), 1.0),
+      ('a small phone with large text', Size(320, 640), 2.0),
+    ]) {
+      testWidgets('says below the button what happens to the location, on $name', (tester) async {
+        await startApp(tester, role: Role.customer, path: Paths.newAddress, size: size, text: text);
+        final words = tester.getRect(
+          find.text('Your location is used once, to put the pin at your door.'),
+        );
+        expect(words.top, greaterThan(tester.getRect(find.byType(MapPill)).bottom));
+        // Nobody has to scroll for it.
+        final foot = tester.getRect(find.widgetWithText(CapsuleButton, 'Save address'));
+        expect(words.bottom, lessThan(foot.top));
+      });
+    }
+
     testWidgets('needs a place and the words to find it', (tester) async {
       final app = await customer(tester, Paths.addresses);
       final before = app.addresses.length;
