@@ -267,7 +267,7 @@ class RxFields extends StatelessWidget {
 
   /// What the choice brings with it, apart from the prescription.
   List<String> get _notes => [
-    if (draft.now.schedule.namesDoctor) 'Doctor and address go in the register',
+    if (draft.now.schedule.namesDoctor) 'Register needs doctor details',
     // Prescription medicines may not be advertised.
     if (draft.now.needsRx && draft.before.featured) 'Not allowed on the home page',
   ];

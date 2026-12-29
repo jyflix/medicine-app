@@ -182,7 +182,7 @@ abstract final class ProductChecks {
   static String? price(Money price, Money mrp) => !price.isPositive
       ? 'Add price'
       : mrp.isPositive && price > mrp
-      ? 'Max $mrp'
+      ? 'Too high'
       : null;
 
   static String? lowAt(int? packs) => packs == null ? '0 or more' : null;

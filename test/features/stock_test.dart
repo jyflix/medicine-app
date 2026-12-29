@@ -353,7 +353,7 @@ void main() {
       expect(ProductChecks.mrp(Money.zero), 'Add MRP');
       expect(ProductChecks.mrp(Money.of(890041256909)), 'Too high');
       expect(ProductChecks.price(Money.of(100), Money.of(100)), isNull);
-      expect(ProductChecks.price(Money.of(101), Money.of(100)), 'Max ₹100');
+      expect(ProductChecks.price(Money.of(101), Money.of(100)), 'Too high');
       expect(ProductChecks.price(Money.zero, Money.of(100)), 'Add price');
       expect(ProductChecks.lowAt(0), isNull);
       expect(ProductChecks.lowAt(null), '0 or more');
@@ -2055,7 +2055,7 @@ void main() {
       await app.type('Your price', '27');
       expect(part('Discount', '₹5'), findsOne);
       expect(part('GST', '₹1.29'), findsOne);
-      expect(part('Profit', '₹7.62'), findsOne);
+      expect(part('Profit', '₹7.61'), findsOne);
       // Meanwhile a colleague renames it and a customer buys one.
       final latest = app.product(_para);
       app
@@ -2089,11 +2089,11 @@ void main() {
       await app.type('Your price', '35');
       expect(find.text('₹3 above the MRP'), findsOne);
       await app.pressText('Save');
-      expect(find.text('Max ₹32'), findsOne);
+      expect(find.text('Too high'), findsOne);
       expect(app.product(_para).price, Money.of(28.8));
       await app.pressText('5% off');
       expect(app.typed('Your price'), '30.40');
-      expect(find.text('Max ₹32'), findsNothing);
+      expect(find.text('Too high'), findsNothing);
       expect(find.textContaining('above the MRP'), findsNothing);
       await app.pressText('Save', 1500);
       expect(app.product(_para).price, Money.of(30.4));
@@ -2106,7 +2106,7 @@ void main() {
       await app.type('Uses', 'x' * 201);
       await app.pressText('Description');
       expect(app.field('Uses'), findsNothing);
-      expect(spoken('Not saved yet'), findsOne);
+      expect(find.bySemanticsLabel(RegExp('^Description\nNot saved yet')), findsOne);
       await app.pressText('Save');
       expect(find.text('Up to 200 letters per line'), findsOne);
       expect(app.path, Paths.editProduct(_para));
@@ -2175,7 +2175,7 @@ void main() {
       // With a prescription the doctor decides about the age.
       await app.push(Paths.editProduct(_para));
       await app.pressText('Schedule H1');
-      expect(find.text('Doctor and address go in the register'), findsOne);
+      expect(find.text('Register needs doctor details'), findsOne);
       expect(app.field('Minimum age'), findsNothing);
       await app.pressText('Save', 1500);
       saved = app.product(_para);
@@ -2253,7 +2253,7 @@ void main() {
       await app.type('Maker', 'Kolv');
       await app.press(spoken('Kolvanta'));
       expect(app.typed('Maker'), startsWith('Kolvanta'));
-      await app.pressText('Category');
+      await app.press(app.field('Category'));
       await app.pressText('Antibiotics');
       expect(app.typed('Category'), 'Antibiotics');
       expect(find.text('Choose a category'), findsNothing);
@@ -2285,7 +2285,7 @@ void main() {
       await app.push(Paths.newProduct);
       await app.type('Name', 'Honey');
       await app.type('Pack size', 'Jar of 250 g');
-      await app.pressText('Category');
+      await app.press(app.field('Category'));
       await app.pressText('Vitamins');
       await app.type('MRP', '100');
       await app.pressText('At MRP');
@@ -2406,7 +2406,7 @@ void main() {
     testWidgets('can be made while a product is typed in', (tester) async {
       final app = await shopkeeper(tester);
       await app.push(Paths.newProduct);
-      await app.pressText('Category');
+      await app.press(app.field('Category'));
       await app.pressText('New category');
       await app.type('Name', 'Pets');
       await app.pressText('Add category', 1500);

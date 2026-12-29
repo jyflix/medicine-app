@@ -56,7 +56,7 @@ class LookFields extends StatelessWidget {
                       label: 'Remove',
                       small: true,
                       expand: false,
-                      tone: ButtonTone.light,
+                      tone: ButtonTone.soft,
                       celebrate: false,
                       onPressed: () => edit((p) => p.copyWith(photo: () => null)),
                     ),

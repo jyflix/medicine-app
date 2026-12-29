@@ -220,7 +220,7 @@ void main() {
     await shot(tester, 'stock_state_twin_$tail');
     await press(app, find.text('Opening stock'));
     await shot(tester, 'stock_state_opening_$tail');
-    await press(app, find.text('Add product'));
+    await press(app, find.widgetWithText(CapsuleButton, 'Add product'));
     await shot(tester, 'stock_state_missing_$tail');
   }
 
@@ -264,7 +264,7 @@ void main() {
     await app.settle();
     await app.push(Paths.editProduct('paracetamol-650'));
     await shot(tester, 'stock_edit_small');
-    await press(app, find.text('Price and tax'));
+    await press(app, find.text('Photo and colours'));
     await shot(tester, 'stock_edit_small_2');
     app.router.pop();
     await app.settle();
