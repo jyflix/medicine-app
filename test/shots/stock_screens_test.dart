@@ -509,11 +509,8 @@ void main() {
 
   /// What a pack cost: in a delivery, where nothing is left of the price, and put right later.
   /// After "Next" the cursor is in the same field again, for the next product.
-  testWidgets('a box that is unpacked', (tester) async {
-    for (final (name, size, text) in [
-      ('light', const Size(390, 844), 1.0),
-      ('large', _small, 2.0),
-    ]) {
+  for (final (name, size, text) in [('light', const Size(390, 844), 1.0), ('large', _small, 2.0)]) {
+    testWidgets('a box that is unpacked $name', (tester) async {
       final app = await startApp(
         tester,
         role: Role.shopkeeper,
@@ -532,9 +529,8 @@ void main() {
         await app.settle(700);
       }
       await shot(tester, 'stock_box_next_$name');
-      tester.view.viewInsets = FakeViewPadding.zero;
-    }
-  });
+    });
+  }
 
   testWidgets('what a pack cost', (tester) async {
     for (final (name, size, text, dark) in [
