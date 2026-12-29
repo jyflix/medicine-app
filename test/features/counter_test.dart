@@ -2373,7 +2373,7 @@ void main() {
       await tester.tap(_button('Approve'));
       await app.settle(1700);
       expect(find.text('Pooja Patil'), findsWidgets);
-      expect(find.text('Approved'), findsOne);
+      expect(find.text('Prescription approved'), findsOne);
       await tester.tap(find.text('Undo'));
       await app.settle();
       expect(find.text('Karthik Rao'), findsWidgets);
@@ -2384,7 +2384,7 @@ void main() {
       await app.letItStand();
       expect(app.rxFor('Karthik Rao').status, RxStatus.pending);
 
-      // The same paper goes through now, with the month that were chosen.
+      // The same paper goes through now, with the month that was chosen.
       await tester.tap(_button('Approve'));
       await app.settle(1700);
       await app.letItStand();
