@@ -641,7 +641,7 @@ void main() {
       await tester.tap(find.text('Report a problem'));
       await app.settle();
       await shot(tester, 'order_help_$look');
-      await tester.tap(find.text('Something is missing'));
+      await tester.tap(find.text('Items missing'));
       await app.settle();
       final lines = find.descendant(of: find.byType(BagTicks), matching: find.byType(PanelRow));
       await tester.tap(lines.first);
