@@ -347,13 +347,14 @@ class _Time extends StatelessWidget {
 }
 
 /// The same as a long press on the bubble, for everybody who does not know of that or cannot do it.
-/// Three dots in the corner, with enough room around them for a finger.
+/// A small arrow in the corner, with enough room around it for a finger. It is no row of dots,
+/// because that would read as if somebody were typing.
 class _More extends StatelessWidget {
   const _More({required this.from, required this.ink, required this.canCopy, required this.onTap});
 
   static const width = 18.0;
 
-  /// How far they are from the corner.
+  /// How far it is from the corner.
   final Offset from;
   final Color ink;
   final bool canCopy;
@@ -374,7 +375,7 @@ class _More extends StatelessWidget {
           child: SizedBox(
             width: width,
             height: MediaQuery.textScalerOf(context).scale(12.5) * 1.3,
-            child: Icon(Icons.more_horiz_rounded, size: 18, color: ink),
+            child: Icon(Icons.expand_more_rounded, size: 18, color: ink),
           ),
         ),
       ),
