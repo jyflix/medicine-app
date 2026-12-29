@@ -126,6 +126,8 @@ class _ConnectSheetState extends ConsumerState<_ConnectSheet> {
           CapsuleButton(
             label: 'Connect to another pharmacy',
             tone: ButtonTone.soft,
+            // Very large words need all the room there is.
+            small: !context.roomy,
             onPressed: () => setState(() => _asking = true),
           ),
         ],

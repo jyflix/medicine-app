@@ -1,5 +1,6 @@
 import 'dart:io';
 
+import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:pharmacy/core/brand.dart';
@@ -284,10 +285,20 @@ void main() {
     });
 
     testWidgets('$name: the app of one pharmacy, and one from a store', (tester) async {
-      await atTheirOwn(tester, size: size, text: text);
+      final app = await atTheirOwn(tester, size: size, text: text);
       await shot(tester, 'welcome_own_$name');
       await scrollToEnd(tester);
       await shot(tester, 'welcome_own_end_$name');
+      final shop = find.text('Asha Medicals').last;
+      await tester.ensureVisible(shop);
+      await tester.pump();
+      await tester.tap(shop);
+      await app.settle();
+      final other = find.text('Connect to another pharmacy');
+      await tester.ensureVisible(other);
+      await app.settle();
+      await shot(tester, 'welcome_own_connected_$name');
+      expect(tester.renderObject<RenderParagraph>(other).didExceedMaxLines, isFalse);
       await startApp(
         tester,
         path: Paths.signIn,
