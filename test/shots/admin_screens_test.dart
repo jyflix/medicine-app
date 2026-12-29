@@ -198,7 +198,8 @@ void main() {
   for (final (look, size, dark, text) in looks) {
     testWidgets('another day, $look', (tester) async {
       final app = await admin(tester, dark: dark, text: text, size: size);
-      await app.say('Today');
+      await tester.tap(find.text('Today').first);
+      await app.settle();
       await shot(tester, 'admin_calendar_$look');
       await tester.tap(find.bySemanticsLabel(RegExp('^Wednesday 10 Jun 2026')));
       await app.settle();
@@ -224,7 +225,7 @@ void main() {
       16, 80, 160, 260, 380, 520, 700, 1000, //
     ], columns: 8);
     await app.settle();
-    await tester.tap(find.text('Today'));
+    await tester.tap(find.text('Today').first);
     await filmstrip(tester, 'admin_calendar_film', const [
       60, 160, 260, 380, 500, 640, 800, 1000, //
     ], columns: 8);
@@ -299,7 +300,7 @@ void main() {
       await app.push(Paths.adminOrder(sale.id));
       await app.say('Refund');
       await app.say('Full amount');
-      await app.say('Back on the shelf');
+      await app.say('Back in stock');
       await app.say('Not needed');
       await shot(tester, 'admin_refund_sale_$look');
     });

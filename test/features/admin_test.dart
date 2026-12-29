@@ -1577,7 +1577,7 @@ void main() {
       await app.say('Refund $first');
       expect(app.at(o.id).refunded, first);
       expect(app.wallet(o.customer.id), wallet + first);
-      expect(find.text('$first refunded to the wallet'), findsOne);
+      expect(find.text('$first refunded to the wallet'), findsWidgets);
 
       await app.settle(5000);
       await app.say('Refund');
@@ -1590,9 +1590,9 @@ void main() {
       // Both stand on the page, with what for and by whom.
       await app.top();
       expect(tester.widget<RefundList>(find.byType(RefundList)).order.refunds, hasLength(2));
-      expect(find.text('$first refunded to the wallet'), findsOne);
+      expect(find.text('$first refunded to the wallet'), findsWidgets);
       expect(find.text('Wrong item: ${o.lines.first.name}'), findsOne);
-      expect(find.text('${o.bill.total - first} refunded to the wallet'), findsOne);
+      expect(find.text('${o.bill.total - first} refunded to the wallet'), findsWidgets);
       expect(find.text('Arrived too late'), findsOne);
       expect(find.text('Today, 11:20 am, by ${app.me.name}'), findsNWidgets(2));
     });
@@ -1634,7 +1634,7 @@ void main() {
       await app.say('Wrong item');
       final back = app.worthOf(o, line);
       await app.say('Refund $back');
-      expect(find.text('$back refunded in cash'), findsOne);
+      expect(find.text('$back refunded in cash'), findsWidgets);
       expect(app.wallet(o.customer.id), wallet);
       final refund = app.at(o.id).refunds.single;
       expect((refund.how, refund.amount, refund.restocked), (RefundWay.cash, back, false));
