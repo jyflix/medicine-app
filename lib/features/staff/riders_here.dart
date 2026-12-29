@@ -37,11 +37,14 @@ final class RiderHere {
   String get name => firstNameOf(rider.name, unknown: 'The rider');
 }
 
+/// "Kiran is here". The last two words stay together where all of them need a second line.
+String isHere(String name) => '$name is\u00a0here';
+
 /// "Kiran is here, 3 min", about an order whose rider stands at the counter.
 String hereLabel(Order order, DateTime now) {
   final waited = now.difference(order.riderHereAt!);
   return [
-    '${firstNameOf(order.rider?.name ?? '', unknown: 'The rider')} is here',
+    isHere(firstNameOf(order.rider?.name ?? '', unknown: 'The rider')),
     if (waited.inMinutes > 0) spanLabel(waited),
   ].join(', ');
 }
@@ -486,12 +489,12 @@ class _CapsuleState extends State<_Capsule> with TickerProviderStateMixin {
                 mainAxisSize: MainAxisSize.min,
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  WholeWords(child: Text('${who.name} is here', style: context.text.titleMedium)),
+                  WholeWords(child: Text(isHere(who.name), style: context.text.titleMedium)),
                   Text(
                     [
-                      who.isReady ? order.number : '${order.number} is not packed yet',
+                      order.number,
                       if (widget.next case final next?) '$next is here too',
-                    ].join('. '),
+                    ].join(', '),
                     style: context.text.bodySmall,
                   ),
                 ],
@@ -525,7 +528,7 @@ class _CapsuleState extends State<_Capsule> with TickerProviderStateMixin {
             child: Swap(
               child: code == null
                   ? Text(
-                      'Pack it',
+                      'Pack',
                       key: const ValueKey('pack'),
                       style: context.text.labelLarge!.copyWith(color: pal.onSoft),
                     )

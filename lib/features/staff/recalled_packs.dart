@@ -45,6 +45,7 @@ class _Recalled extends ConsumerWidget {
         .where((b) => packs.any((p) => p.batchNo == b.batchNo))
         .map((b) => b.recalled?.reason)
         .nonNulls
+        .where((reason) => reason.isNotEmpty)
         .firstOrNull;
     return Panel(
       color: pal.badSoft,
@@ -54,20 +55,19 @@ class _Recalled extends ConsumerWidget {
         spacing: 14,
         children: [
           _Words(
-            title: packs.length == 1
-                ? 'Batch $numbers is recalled'
-                : 'Batches $numbers are recalled',
-            text:
-                'Put ${qty == 1 ? 'the pack' : 'the $qty packs'} of ${line.name} aside.'
-                '${why == null || why.isEmpty ? '' : ' The reason: $why'}',
+            title: 'Recalled batch',
+            text: [
+              '${qty == 1 ? line.name : '$qty x ${line.name}'}, batch $numbers.',
+              ?why,
+            ].join(' '),
           ),
           ButtonRow(
-            least: 230,
+            least: 210,
             buttons: [
               (
                 1,
                 CapsuleButton(
-                  label: 'Swap it',
+                  label: 'Swap',
                   small: true,
                   tone: ButtonTone.light,
                   onPressed: () => swapRecalled(context, ref, order, line),
@@ -76,10 +76,11 @@ class _Recalled extends ConsumerWidget {
               (
                 1,
                 CapsuleButton(
-                  label: 'Take it off',
+                  label: 'Remove',
                   small: true,
                   tone: ButtonTone.light,
-                  onPressed: () => takeOffOrder(context, order, productId: line.productId),
+                  onPressed: () =>
+                      takeOffOrder(context, order, productId: line.productId, title: removeItem),
                 ),
               ),
             ],
@@ -99,7 +100,7 @@ class RecalledOnRoad extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final pal = context.pal, who = customerOf(order);
+    final pal = context.pal;
     final rider = firstNameOf(order.rider?.name ?? '', unknown: 'The rider');
     final what = shortList([
       for (final l in order.lines)
@@ -112,14 +113,14 @@ class RecalledOnRoad extends ConsumerWidget {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         spacing: 14,
         children: [
-          _Words(title: '$what is recalled', text: '$rider was told to bring the whole bag back.'),
+          _Words(title: 'Recalled batch', text: '$what. $rider was asked to bring the bag back.'),
           ButtonRow(
-            least: 440,
+            least: 210,
             buttons: [
               (
                 1,
                 CapsuleButton(
-                  label: 'It is coming back',
+                  label: 'Returning',
                   small: true,
                   tone: ButtonTone.light,
                   onPressed: () => askToCloseDelivery(context, ref, order, isRecalled: true),
@@ -128,7 +129,7 @@ class RecalledOnRoad extends ConsumerWidget {
               (
                 1,
                 CapsuleButton(
-                  label: '$who has it already',
+                  label: 'Delivered',
                   small: true,
                   tone: ButtonTone.light,
                   onPressed: () => askWhetherHandedOver(context, ref, order),
@@ -199,11 +200,11 @@ Future<void> swapRecalled(
         if (l.productId == old.productId)
           for (final b in l.batches)
             if (!b.recalled && old.batches.every((o) => o.batchNo != b.batchNo || o.qty < b.qty))
-              '${b.batchNo}, ${monthLabel(b.expiry)}',
+              b.batchNo,
   };
   Toast.show(
     context,
-    fresh.isEmpty ? 'Swapped' : 'Take ${joinWords(fresh.toList())} instead',
+    fresh.isEmpty ? 'Batch swapped' : 'Take batch ${joinWords(fresh.toList())}',
     tone: Tone.good,
     stay: const Duration(seconds: 6),
   );

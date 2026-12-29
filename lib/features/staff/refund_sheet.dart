@@ -28,7 +28,7 @@ typedef GivenBack = ({
 Future<GivenBack?> showRefund(BuildContext context, Order order, {int? item}) =>
     showAppSheet<GivenBack>(
       context,
-      title: 'Refund for ${order.number}',
+      title: 'Refund',
       builder: (context) => _Refund(orderId: order.id, item: item),
     );
 
@@ -139,11 +139,11 @@ class _RefundState extends ConsumerState<_Refund> {
           if (bill.couponOff.isPositive) bill.couponCode ?? 'the coupon',
           if (bill.pointsOff.isPositive) 'points',
         ]);
-        return 'With $with_ ${_items.length == 1 ? 'it' : 'they'} cost $paid instead of $price.';
+        return 'Paid $paid with $with_';
       }
     }
     return order.refunded.isPositive
-        ? 'Up to $left. ${order.refunded} was refunded before.'
+        ? 'Up to $left, ${order.refunded} already refunded'
         : 'Up to $left';
   }
 
@@ -166,9 +166,7 @@ class _RefundState extends ConsumerState<_Refund> {
     Toast.show(
       context,
       onlyPoints
-          ? '${count(points, 'point')} ${points == 1 ? 'is' : 'are'} back'
-          : how == RefundWay.wallet
-          ? '$amount is back in the wallet'
+          ? '${count(points, 'point')} returned'
           : '$amount refunded ${how.phrase}',
       tone: Tone.good,
     );
@@ -192,8 +190,7 @@ class _RefundState extends ConsumerState<_Refund> {
     if (order == null || ways.isEmpty) {
       return const EmptyState(
         art: Spot(SpotKind.wallet, size: 140),
-        title: 'Nothing left to refund',
-        body: 'All of it has gone back already.',
+        title: 'Fully refunded',
       );
     }
     final who = order.customer.name.isEmpty ? null : order.customer.name.split(' ').first;
@@ -209,7 +206,7 @@ class _RefundState extends ConsumerState<_Refund> {
         children: [
           if (onlyPoints) ...[
             Text(
-              'This order was paid with ${count(points, 'point')}. All of them go back to '
+              'Paid with ${count(points, 'point')}. All of them go back to '
               '${who ?? 'the customer'}.',
             ),
             const SizedBox(height: Gap.l),
@@ -222,9 +219,9 @@ class _RefundState extends ConsumerState<_Refund> {
               value: _amount,
               helper: _helper(order),
               validator: (typed) => typed == null || !typed.isPositive
-                  ? 'How much should go back?'
+                  ? 'Enter an amount'
                   : typed > left
-                  ? 'No more than $left can go back.'
+                  ? 'Up to $left can be refunded'
                   : null,
               onChanged: (typed) => setState(() {
                 _amount = typed;
@@ -238,7 +235,7 @@ class _RefundState extends ConsumerState<_Refund> {
               ways: ways,
               how: how,
               // Support is not in the shop, where the drawer is.
-              words: _todo(how, who: who, isAway: role == Role.support),
+              words: _todo(how, isAway: role == Role.support),
               onChanged: (how) => setState(() => _how = how),
             ),
             const SizedBox(height: Gap.l),
@@ -248,8 +245,7 @@ class _RefundState extends ConsumerState<_Refund> {
                   ? Padding(
                       padding: const EdgeInsets.only(top: Gap.m),
                       child: Text(
-                        'The ${count(points, 'point')} from this order '
-                        '${points == 1 ? 'goes' : 'go'} back too.',
+                        '${count(points, 'point')} returned too',
                         style: context.text.bodySmall,
                       ),
                     )
@@ -261,11 +257,11 @@ class _RefundState extends ConsumerState<_Refund> {
           ],
           AppField(
             label: 'Reason',
-            hint: order.hasAccount && who != null ? '$who reads this in a message' : null,
+            hint: order.hasAccount && who != null ? '$who will see this' : null,
             controller: _reason,
             maxLength: 200,
             capitalization: TextCapitalization.sentences,
-            validator: (typed) => (typed ?? '').trim().isEmpty ? 'Please give a reason.' : null,
+            validator: (typed) => (typed ?? '').trim().isEmpty ? 'Enter a reason' : null,
             // Lights up the shortcut that says the same.
             onChanged: (_) => setState(() {}),
           ),
@@ -278,7 +274,7 @@ class _RefundState extends ConsumerState<_Refund> {
           const SizedBox(height: Gap.xl),
           CapsuleButton(
             label: onlyPoints
-                ? 'Give ${count(points, 'point')} back'
+                ? 'Return ${count(points, 'point')}'
                 : amount.isPositive
                 ? 'Refund $amount'
                 : 'Refund',
@@ -331,9 +327,9 @@ class _RefundState extends ConsumerState<_Refund> {
         nested: true,
         padding: EdgeInsets.zero,
         child: SwitchRow(
-          title: 'Back on the shelf',
+          title: 'Back in stock',
           subtitle: spoilt.isEmpty
-              ? 'Only packs that are sealed and were never taken home'
+              ? 'Only sealed packs that never left the shop'
               : '${joinWords(spoilt)} cannot be sold again',
           value: _toShelf(order),
           onChanged: spoilt.isEmpty ? (on) => setState(() => _onShelf = on) : null,
@@ -343,12 +339,12 @@ class _RefundState extends ConsumerState<_Refund> {
   }
 
   /// What is left to do for whoever gives it back.
-  static String _todo(RefundWay how, {required String? who, required bool isAway}) => switch (how) {
-    RefundWay.wallet => "It is in ${who == null ? 'the' : "$who's"} wallet straight away.",
-    RefundWay.cash when isAway => 'The shop hands it over, and gets a message now.',
-    RefundWay.cash => 'Hand it over, then confirm it here.',
-    RefundWay.upi => 'Send it by UPI, then confirm it here.',
-    RefundWay.card => 'Put it back on the card, then confirm it here.',
+  static String _todo(RefundWay how, {required bool isAway}) => switch (how) {
+    RefundWay.wallet => 'Reaches the wallet at once',
+    RefundWay.cash when isAway => 'The shop pays it in cash',
+    RefundWay.cash => 'Pay in cash, then confirm',
+    RefundWay.upi => 'Pay by UPI, then confirm',
+    RefundWay.card => 'Refund to the card, then confirm',
   };
 }
 
@@ -405,7 +401,7 @@ class _HowMany extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.start,
       spacing: Gap.xs,
       children: [
-        Text('How many packs of $name?', style: context.text.bodySmall),
+        Text('Packs of $name', style: context.text.bodySmall),
         ChoiceChips<int>(
           options: [for (var n = 1; n <= most; n++) Choice(n, '$n')],
           value: packs,
@@ -432,7 +428,7 @@ class _Stays extends StatelessWidget {
           children: [
             Expanded(
               child: Text(
-                'The pharmacy keeps',
+                'New total',
                 style: context.text.bodyMedium!.copyWith(color: context.pal.muted),
               ),
             ),

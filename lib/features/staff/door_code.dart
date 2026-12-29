@@ -14,7 +14,7 @@ bool asksForCode(Order order) =>
     order.status.isOpen &&
     order.status != OrderStatus.arrived;
 
-/// The code for the door of an order by phone. A tap sends it to them in writing.
+/// The code for the door of an order by phone, and a button that sends it to them in writing.
 class DoorCodeRow extends ConsumerWidget {
   const DoorCodeRow(this.order, {super.key});
 
@@ -22,11 +22,16 @@ class DoorCodeRow extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) => PanelRow(
-    icon: Icons.phone_in_talk_outlined,
-    title: 'Tell them this code',
-    subtitle: 'The rider asks for it. Tap to send it on WhatsApp.',
-    value: order.deliveryCode,
-    onTap: () => sendDoorCode(context, order, ref.read(shopProvider)),
+    icon: Icons.password_rounded,
+    title: order.deliveryCode!,
+    subtitle: 'Delivery code',
+    trailing: RoundButton(
+      icon: Icons.send_rounded,
+      label: 'Send code on WhatsApp',
+      color: context.pal.soft,
+      ink: context.pal.onSoft,
+      onTap: () => sendDoorCode(context, order, ref.read(shopProvider)),
+    ),
   );
 }
 

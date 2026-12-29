@@ -6,7 +6,6 @@ import 'package:material_ui/material_ui.dart';
 import 'package:pharmacy_core/pharmacy_core.dart';
 
 import '../../app/reveal.dart' show globalRect;
-import '../../core/brand.dart';
 import '../../core/format.dart';
 import '../../core/kit.dart';
 import '../../core/state/reads.dart';
@@ -101,7 +100,7 @@ class _ShopOrdersScreenState extends ConsumerState<ShopOrdersScreen> {
         if (tab == null) return _landed(order.id);
         CardFlight.send(
           context,
-          card: OrderCard(order, isNew: stage == Stage.fresh),
+          card: OrderCard(order),
           from: from,
           to: tab,
           onLanding: () {
@@ -146,7 +145,7 @@ class _ShopOrdersScreenState extends ConsumerState<ShopOrdersScreen> {
           child: SliverToBoxAdapter(
             child: SearchPill(
               controller: _search,
-              hint: 'Order number, name or phone',
+              hint: 'Search orders',
               heroTag: null,
               onChanged: (_) => setState(() {}),
             ),
@@ -190,10 +189,8 @@ class _ShopOrdersScreenState extends ConsumerState<ShopOrdersScreen> {
       child: MovingList(
         items: orders,
         idOf: (o) => o.id,
-        builder: (context, order) => KeyedSubtree(
-          key: _cards.putIfAbsent(order.id, GlobalKey.new),
-          child: OrderCard(order, isNew: stage == Stage.fresh),
-        ),
+        builder: (context, order) =>
+            KeyedSubtree(key: _cards.putIfAbsent(order.id, GlobalKey.new), child: OrderCard(order)),
       ),
     ),
     if (orders.isEmpty) SliverToBoxAdapter(child: Arrive(child: _nothing(stage, open))),
@@ -206,24 +203,21 @@ class _ShopOrdersScreenState extends ConsumerState<ShopOrdersScreen> {
       Stage.fresh => EmptyState(
         art: const Spot(SpotKind.orders),
         title: 'No new orders',
-        body: [
-          'They appear here by themselves.',
-          if (ref.watch(willRingProvider)) 'Your phone rings while $appName is open.',
-        ].join(' '),
+        body: ref.watch(willRingProvider) ? 'Your phone rings for orders' : null,
         action: toPack > 0 ? 'Go to packing' : null,
         onAction: () => _show(Stage.packing),
       ),
       Stage.packing => EmptyState(
         art: const Spot(SpotKind.allDone),
         title: 'Nothing to pack',
-        body: 'Orders come here when you accept them.',
-        action: fresh > 0 ? 'See ${count(fresh, 'new order')}' : null,
+        body: 'Accepted orders appear here',
+        action: fresh > 0 ? 'See new orders' : null,
         onAction: () => _show(Stage.fresh),
       ),
       _ => const EmptyState(
         art: Spot(SpotKind.map),
-        title: 'Nobody is on the road',
-        body: 'Orders come here when a rider collects them.',
+        title: 'No orders on the way',
+        body: 'Picked up orders appear here',
       ),
     };
   }
@@ -255,9 +249,9 @@ class _ShopOrdersScreenState extends ConsumerState<ShopOrdersScreen> {
           child: ChoiceChips(
             options: const [
               Choice<OrderChannel?>(null, 'All'),
-              Choice(OrderChannel.app, 'From the app'),
-              Choice(OrderChannel.phone, 'By phone'),
-              Choice(OrderChannel.counter, 'Over the counter'),
+              Choice(OrderChannel.app, 'App'),
+              Choice(OrderChannel.phone, 'Phone'),
+              Choice(OrderChannel.counter, 'Counter'),
             ],
             value: _channel,
             onChanged: (channel) => setState(() => _channel = channel),
@@ -268,8 +262,8 @@ class _ShopOrdersScreenState extends ConsumerState<ShopOrdersScreen> {
         const SliverToBoxAdapter(
           child: EmptyState(
             art: Spot(SpotKind.orders),
-            title: 'Nothing finished yet',
-            body: 'Delivered orders and sales over the counter are kept here.',
+            title: 'No finished orders',
+            body: 'Deliveries and sales appear here',
           ),
         )
       else
@@ -284,8 +278,8 @@ class _ShopOrdersScreenState extends ConsumerState<ShopOrdersScreen> {
         child: orders.isEmpty
             ? const EmptyState(
                 art: Spot(SpotKind.search),
-                title: 'No order matches that',
-                body: 'Try the number on the bag, part of a name or a phone number.',
+                title: 'No orders found',
+                body: 'Try a name, a phone or an order number',
               )
             : Text(count(orders.length, 'order'), style: context.text.titleLarge),
       ),
@@ -312,25 +306,26 @@ class _DayTitle extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final day = orders.first.createdAt, sales = Sales.of(orders);
-    // Orders of today can still be on their way, so this is less than its sales so far.
-    final many = dayOf(day) == dayOf(now) ? '${sales.orders} done' : count(sales.orders, 'sale');
     final title = Semantics(
       header: true,
-      child: Text(dayLabel(day, now), style: context.text.titleLarge),
+      child: Text(dayLabel(orders.first.createdAt, now), style: context.text.titleLarge),
     );
-    final sum = Text('$many, ${sales.total}', style: context.text.bodySmall);
+    final sum = Text(
+      '${Sales.of(orders).total}',
+      style: numberStyle(16, weight: FontWeight.w600, color: context.pal.muted),
+    );
     if (isLargeText(context)) {
       return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [title, sum]);
     }
-    return Row(
-      crossAxisAlignment: CrossAxisAlignment.baseline,
-      textBaseline: TextBaseline.alphabetic,
-      children: [
-        Expanded(child: title),
-        const SizedBox(width: Gap.m),
-        sum,
-      ],
+    return Padding(
+      padding: const EdgeInsets.only(top: Gap.s),
+      child: Row(
+        children: [
+          Expanded(child: title),
+          const SizedBox(width: Gap.m),
+          sum,
+        ],
+      ),
     );
   }
 }

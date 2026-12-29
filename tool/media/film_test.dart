@@ -244,7 +244,7 @@ void main() {
   scene(_Scene.shop, path: Paths.shopOrders, (app, film, tester) async {
     await film.roll(900);
     await film.tap(button('Accept').first, then: 1500);
-    await film.tap(button('Check prescription').first, then: 1900);
+    await film.tap(button('Review prescription').first, then: 1900);
     await film.tap(find.textContaining(RegExp('^Approve')).last, then: 2400);
     if (app.path != Paths.shopOrders) {
       app.router.go(Paths.shopOrders);

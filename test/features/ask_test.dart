@@ -124,8 +124,7 @@ void main() {
           .all(Col.threads)
           .singleWhere((t) => t.isForPharmacist && t.status == TicketStatus.open);
       expect(first.customerId, meenakshi);
-      expect(inNeeds('Question'), findsOne);
-      expect(inNeeds('Meenakshi has waited 11 min'), findsOne);
+      expect(find.bySemanticsLabel('Questions, 1'), findsOne);
 
       // A second question comes in, and the older one stays the one that opens.
       app.as('usr_ananya', 'openTicket', const {
@@ -134,7 +133,7 @@ void main() {
         'topic': pharmacistTopic,
       });
       await app.settle();
-      expect(inNeeds('Questions'), findsOne);
+      expect(find.bySemanticsLabel('Questions, 2'), findsOne);
       await tester.tap(inNeeds('Questions'));
       await app.settle();
       expect(app.path, Paths.chat(first.id));
@@ -142,8 +141,7 @@ void main() {
       app.as(shop, 'sendMessage', {'id': first.id, 'text': 'Yes, he can.'});
       app.router.pop();
       await app.settle();
-      expect(inNeeds('Question'), findsOne);
-      expect(inNeeds('Ananya has waited less than a minute'), findsOne);
+      expect(find.bySemanticsLabel('Questions, 1'), findsOne);
     });
   });
 

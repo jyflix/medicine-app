@@ -32,11 +32,11 @@ String whereabouts(Order o) {
   return switch (o.status) {
     OrderStatus.placed => 'not accepted yet',
     OrderStatus.accepted => 'being packed',
-    OrderStatus.packed => rider == null ? 'packed, no rider yet' : 'packed, $rider collects it',
+    OrderStatus.packed => rider == null ? 'packed, no rider yet' : 'packed, waiting for $rider',
     OrderStatus.pickedUp => 'on the way with ${rider ?? 'a rider'}',
     OrderStatus.arrived => '${rider ?? 'the rider'} is at the door',
     OrderStatus.delivered => o.isCounter ? 'sold at the counter' : 'delivered',
     OrderStatus.cancelled => o.isCounter ? 'undone' : 'cancelled',
-    OrderStatus.returned => 'brought back',
+    OrderStatus.returned => 'returned',
   };
 }

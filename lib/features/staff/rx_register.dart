@@ -35,7 +35,6 @@ class RegisterRow extends StatelessWidget {
   Widget build(BuildContext context) => PanelRow(
     icon: Icons.menu_book_rounded,
     title: 'Prescription register',
-    subtitle: 'What left the shop, month by month',
     onTap: () => context.push<void>(Paths.rxRegister).ignore(),
   );
 }
@@ -51,11 +50,9 @@ class RxForShopkeepers extends StatelessWidget {
     children: [
       EmptyState(
         art: const Spot(SpotKind.prescription),
-        title: 'Only shopkeepers see these',
-        body:
-            'Prescriptions stay with the people who check them. The register shows what left '
-            'the shop.',
-        action: 'Open the register',
+        title: 'Only for shopkeepers',
+        body: 'Health details stay with those who review them',
+        action: 'Open register',
         onAction: () => context.push<void>(Paths.rxRegister).ignore(),
       ),
     ],

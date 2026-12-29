@@ -14,14 +14,13 @@ import 'widgets/cash_tray.dart';
 import 'widgets/last_counts.dart';
 
 /// The row that leads to [DrawerScreen]. It says how the last count went.
-class DrawerRow extends ConsumerWidget {
+class DrawerRow extends StatelessWidget {
   const DrawerRow({super.key});
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) => PanelRow(
+  Widget build(BuildContext context) => PanelRow(
     icon: Icons.point_of_sale_rounded,
-    title: 'Count the drawer',
-    subtitle: lastCountWords(ref.watch(dayClosesProvider).firstOrNull, ref.watch(clockProvider)()),
+    title: 'Cash drawer',
     onTap: () => context.push<void>(DrawerScreen.path).ignore(),
   );
 }

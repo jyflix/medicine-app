@@ -8,6 +8,7 @@ import '../../core/state/reads.dart';
 import '../common/order_parts.dart' show PayMethodWords;
 import '../common/order_words.dart' show rideShare;
 import 'figures.dart';
+import 'order_facts.dart' show paymentWords;
 import 'order_steps.dart' show customerOf;
 import 'refunds.dart';
 import 'words.dart';
@@ -57,8 +58,8 @@ class ProgressPanel extends ConsumerWidget {
     final far = '${distanceLabel(order.distanceKm)} away', slot = order.slot;
     if (slot == null) return asLine(far);
     return order.isScheduled
-        ? 'Wanted ${midSentence(slotLabel(slot, now))}, $far'
-        : 'Promised by ${clockLabel(slot.end)}, $far';
+        ? '${slotLabel(slot, now)}, $far'
+        : 'By ${clockLabel(slot.end)}, $far';
   }
 }
 
@@ -84,7 +85,7 @@ class EndPanel extends StatelessWidget {
         Icons.check_rounded,
         'Delivered in ${spanLabel(at.difference(order.createdAt))}',
       ),
-      OrderStatus.returned => (Icons.keyboard_return_rounded, 'Brought back'),
+      OrderStatus.returned => (Icons.keyboard_return_rounded, 'Returned'),
       _ when order.isCounter => (Icons.undo_rounded, 'Sale undone'),
       _ => (Icons.close_rounded, 'Cancelled'),
     };
@@ -175,19 +176,15 @@ class EndPanel extends StatelessWidget {
 }
 
 /// Whether the money is in, and how it came or will come.
-Tag _paid(Order order) => switch (order.payStatus) {
-  PayStatus.paid => Tag(
-    'Paid by ${order.payMethod.phrase}',
-    tone: Tone.good,
-    icon: order.payMethod.icon,
-  ),
-  PayStatus.due => Tag(
-    '${order.bill.payable} by ${order.payMethod.phrase} at the door',
-    tone: Tone.warn,
-    icon: order.payMethod.icon,
-  ),
-  PayStatus.refunded => Tag('Refunded', icon: order.payMethod.icon),
-};
+Tag _paid(Order order) => Tag(
+  paymentWords(order),
+  tone: switch (order.payStatus) {
+    PayStatus.paid => Tone.good,
+    PayStatus.due => Tone.warn,
+    PayStatus.refunded => null,
+  },
+  icon: order.payMethod.icon,
+);
 
 class _Tags extends StatelessWidget {
   const _Tags(this.tags);

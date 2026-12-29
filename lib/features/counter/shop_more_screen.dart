@@ -3,7 +3,6 @@ import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:pharmacy_core/pharmacy_core.dart';
 
-import '../../core/format.dart';
 import '../../core/kit.dart';
 import '../../core/state/reads.dart';
 import '../common/role_switch.dart';
@@ -22,9 +21,9 @@ class ShopMoreScreen extends ConsumerWidget {
     void open(String path) => context.push<void>(path).ignore();
     final me = ref.watch(meProvider);
     final waiting = ref.watch(rxWaitingProvider).length;
-    final books = ref.watch(riderBooksProvider);
-    final cash = Money.sum(books.map((b) => b.cash).where((c) => c.isPositive));
-    final riders = books.where((b) => b.rider.isActive), onDuty = riders.where((b) => b.onDuty);
+    final cash = Money.sum(
+      ref.watch(riderBooksProvider).map((b) => b.cash).where((c) => c.isPositive),
+    );
     final unread = ref.watch(unreadNoticesProvider);
     return AppPage(
       title: 'More',
@@ -59,19 +58,13 @@ class ShopMoreScreen extends ConsumerWidget {
               PanelRow(
                 icon: Icons.description_outlined,
                 title: 'Prescriptions',
-                subtitle: waiting == 0 ? 'Nothing to check' : 'Waiting to be checked',
                 value: waiting == 0 ? null : '$waiting',
                 onTap: () => open(Paths.shopPrescriptions),
               ),
               const RegisterRow(),
               PanelRow(
                 icon: Icons.two_wheeler_rounded,
-                title: 'Riders and cash',
-                subtitle: riders.isEmpty
-                    ? 'No riders yet'
-                    : onDuty.isEmpty
-                    ? 'Nobody is on duty'
-                    : '${count(onDuty.length, 'rider')} on duty',
+                title: 'Riders',
                 value: cash.isZero ? null : '$cash',
                 onTap: () => open(Paths.shopRiders),
               ),
@@ -79,13 +72,11 @@ class ShopMoreScreen extends ConsumerWidget {
               PanelRow(
                 icon: Icons.insights_rounded,
                 title: 'Reports',
-                subtitle: 'Sales, best sellers and GST',
                 onTap: () => open(Paths.shopReports),
               ),
               PanelRow(
                 icon: Icons.category_outlined,
                 title: 'Categories',
-                subtitle: 'How the shelves are sorted in the app',
                 onTap: () => open(Paths.shopCategories),
               ),
             ],

@@ -16,13 +16,16 @@ export 'order_steps.dart' show customerOf;
 
 // ── An item that is not on the shelf ────────────────────────────────────────
 
+/// What a button or a sheet is called that takes an item off an order.
+const removeItem = 'Remove item';
+
 /// Takes an item off the order after showing what that does to the bill. [productId] is
 /// the one that was held, if any. The [title] is for when it is there, but has to come off.
 Future<void> takeOffOrder(
   BuildContext context,
   Order order, {
   String? productId,
-  String title = 'What is not available?',
+  String title = 'Item not available',
 }) => showAppSheet<void>(
   context,
   title: title,
@@ -47,11 +50,7 @@ class _TakeOffState extends ConsumerState<_TakeOff> {
     await ref.read(apiProvider).dropLine(order.id, line.productId);
     if (!mounted) return;
     popIfOnTop(context);
-    Toast.show(
-      context,
-      '${line.name} is off the order. ${customerOf(order)} was told.',
-      tone: Tone.good,
-    );
+    Toast.show(context, '${line.name} removed', tone: Tone.good);
   }
 
   /// From here on it is for the customer to say what happens with the item.
@@ -62,13 +61,13 @@ class _TakeOffState extends ConsumerState<_TakeOff> {
   @override
   Widget build(BuildContext context) {
     final order = ref.watch(orderNowProvider(widget.orderId));
-    if (order == null) return const MovedOn('This order is no longer here.');
+    if (order == null) return const MovedOn('This order was removed.');
     // Recalled packs come out of a bag that is closed already.
     final open =
         order.status == OrderStatus.placed ||
         order.status == OrderStatus.accepted ||
         order.status == OrderStatus.packed && order.hasRecalled;
-    if (!open) return MovedOn('${order.number} is past packing, so its items stay as they are.');
+    if (!open) return const MovedOn('This order is already packed.');
     if (order.lines.length < 2) {
       return _OnlyItem(
         order,
@@ -87,9 +86,9 @@ class _TakeOffState extends ConsumerState<_TakeOff> {
                 inMutuallyExclusiveGroup: true,
                 selected: l == line,
                 child: PanelRow(
-                  leading: isLargeText(context) ? null : MedicineArt.line(l, size: 44),
+                  leading: isLargeText(context) ? null : MedicineArt.line(l, size: 48),
                   title: l.name,
-                  subtitle: '${packWords(l.qty, l.pack)}, ${l.total}',
+                  subtitle: '${packs(l.qty)}, ${l.total}',
                   trailing: _Choice(on: l == line),
                   onTap: () => setState(() => _chosen = l.productId),
                 ),
@@ -104,13 +103,12 @@ class _TakeOffState extends ConsumerState<_TakeOff> {
                   child: NewBill(
                     order: order,
                     after: billWithout(order, line.productId, shop: ref.watch(shopProvider)),
-                    tells: true,
                   ),
                 ),
         ),
         const SizedBox(height: Gap.xl),
         CapsuleButton(
-          label: 'Take it off the order',
+          label: removeItem,
           celebrate: false,
           onPressed: line == null ? null : () => _take(order, line),
         ),
@@ -126,34 +124,24 @@ class _TakeOffState extends ConsumerState<_TakeOff> {
 
 /// The bill as it will be, and where the difference goes.
 class NewBill extends StatelessWidget {
-  const NewBill({
-    super.key,
-    required this.order,
-    required this.after,
-    this.title = 'New total',
-    this.tells = false,
-  });
+  const NewBill({super.key, required this.order, required this.after, this.title = 'New total'});
 
   final Order order;
   final Rebilled after;
   final String title;
 
-  /// Whether the customer hears of it without being asked.
-  final bool tells;
-
   @override
   Widget build(BuildContext context) {
-    final pal = context.pal, who = customerOf(order);
+    final pal = context.pal;
     final due = order.payStatus == PayStatus.due;
     final words = [
-      if (after.back.isPositive) '${after.back} goes back to the wallet of $who straight away.',
-      if (due && after.bill.payable != order.bill.payable)
+      if (after.back.isPositive) '${after.back} back to wallet',
+      if (after.points > 0) '${count(after.points, 'point')} returned',
+      if (due && after.bill.payable != after.bill.total)
         after.bill.payable.isZero
-            ? '$who has nothing left to pay.'
-            : '$who pays ${after.bill.payable} at the door instead of ${order.bill.payable}.',
-      if (after.points > 0) '${count(after.points, 'point')} go back too.',
-      if (tells) '$who gets a message about it.',
-    ].join(' ');
+            ? 'Nothing left to pay'
+            : '${after.bill.payable} to pay on delivery',
+    ];
     return Panel(
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -179,8 +167,12 @@ class NewBill extends StatelessWidget {
             child: words.isEmpty
                 ? null
                 : Padding(
-                    padding: const EdgeInsets.only(top: Gap.s),
-                    child: Text(words),
+                    padding: const EdgeInsets.only(top: Gap.m),
+                    child: Wrap(
+                      spacing: Gap.s,
+                      runSpacing: Gap.s,
+                      children: [for (final each in words) Tag(each, tone: Tone.good)],
+                    ),
                   ),
           ),
         ],
@@ -201,7 +193,7 @@ class _OnlyItem extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) => Column(
     crossAxisAlignment: CrossAxisAlignment.stretch,
     children: [
-      Text('${order.lines.first.name} is the only item, so without it there is nothing to send.'),
+      Text('${order.lines.first.name} is the only item in this order.'),
       const SizedBox(height: Gap.l),
       OfferAnother(
         order: order,
@@ -211,7 +203,7 @@ class _OnlyItem extends ConsumerWidget {
       ),
       const SizedBox(height: Gap.s),
       CapsuleButton(
-        label: 'Cancel this order',
+        label: 'Cancel order',
         tone: ButtonTone.danger,
         celebrate: false,
         onPressed: () async {
@@ -262,16 +254,16 @@ class _Choice extends StatelessWidget {
 /// Lets the shopkeeper hand an order to a rider, or leave it for the first who takes it.
 Future<void> giveToRider(BuildContext context, Order order) => showAppSheet<void>(
   context,
-  title: order.rider == null ? 'Give to a rider' : 'Give to another rider',
+  title: order.rider == null ? 'Assign rider' : 'Change rider',
   builder: (context) => _Riders(orderId: order.id),
 );
 
-/// What a rider is doing, seen from the shop: "Free, 400 m away".
+/// What a rider is doing, seen from the shop: "Available, 400 m away".
 String riderWords(RiderBook book, ShopSettings shop) {
   final jobs = book.carrying.length;
   return [
-    if (!book.onDuty) 'Off duty',
-    if (jobs > 0) count(jobs, 'order') else if (book.onDuty) 'Free',
+    if (!book.onDuty) 'Offline',
+    if (jobs > 0) count(jobs, 'order') else if (book.onDuty) 'Available',
     if (book.rider.rider?.at case final at? when book.onDuty)
       '${distanceLabel(shop.at.kmTo(at))} away',
   ].join(', ');
@@ -285,9 +277,9 @@ class _Riders extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final order = ref.watch(orderNowProvider(orderId));
-    if (order == null) return const MovedOn('This order is no longer here.');
+    if (order == null) return const MovedOn('This order was removed.');
     if (order.status != OrderStatus.accepted && order.status != OrderStatus.packed) {
-      return MovedOn('${order.number} has already left the shop.');
+      return const MovedOn('This order has already left the shop.');
     }
     final shop = ref.watch(shopProvider);
     final books = ref.watch(riderBooksProvider).map((b) => b.live(ref));
@@ -297,15 +289,15 @@ class _Riders extends ConsumerWidget {
       return const EmptyState(
         art: Spot(SpotKind.team, size: 140),
         title: 'No riders yet',
-        body: 'They appear here once the admin has approved them.',
+        body: 'An admin has to approve them first',
       );
     }
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         if (order.rider == null) ...[
-          Text(_offered(order, onDuty.length)),
-          const SizedBox(height: Gap.l),
+          Text(_offered(order, onDuty.length), style: context.text.bodySmall),
+          const SizedBox(height: Gap.m),
         ],
         PanelGroup(
           children: [
@@ -323,23 +315,18 @@ class _Riders extends ConsumerWidget {
     );
   }
 
-  static String _offered(Order order, int onDuty) {
-    if (!order.isOpenJob) return 'Riders are offered it once it is packed. You can choose one now.';
-    return switch (onDuty) {
-      0 =>
-        'Nobody is on duty. Whoever comes online is offered it, or choose someone and call them.',
-      1 => 'One rider is on duty and has been offered it. Wait for a yes, or choose now.',
-      _ =>
-        '$onDuty riders are on duty and have been offered it. Wait for the first yes, or '
-            'choose now.',
-    };
-  }
+  /// What happens without a choice.
+  static String _offered(Order order, int onDuty) => !order.isOpenJob
+      ? 'Riders are asked once it is packed'
+      : onDuty == 0
+      ? 'No rider is online right now'
+      : 'Sent to ${count(onDuty, 'rider')}, or choose one';
 
   Future<void> _give(BuildContext context, WidgetRef ref, Order order, AppUser rider) async {
     final done = await attempt(context, () async {
       await ref.read(decisionsProvider.notifier).send();
       await ref.read(apiProvider).assignRider(order.id, rider.id);
-    }, done: '${order.number} goes with ${rider.firstName}');
+    }, done: 'Assigned to ${rider.firstName}');
     if (done && context.mounted) popIfOnTop(context);
   }
 }
@@ -370,12 +357,7 @@ class _RiderRow extends StatelessWidget {
     return PanelRow(
       leading: rowFace(context, name: rider.name, tint: rider.tint, online: book.onDuty),
       title: rider.name,
-      subtitle: [
-        words,
-        if (has) 'Has this order',
-        if (full) 'Cannot take more than $maxJobs orders',
-        if (passed && !has) 'Passed on this one',
-      ].join('\n'),
+      subtitle: [words, if (full) 'full' else if (passed && !has) 'declined'].join(', '),
       enabled: !full && !has,
       trailing: has ? Icon(Icons.check_circle_rounded, color: context.pal.primary) : null,
       onTap: onTap,
@@ -392,14 +374,14 @@ Future<void> askHowPaid(BuildContext context, WidgetRef ref, Order order) async 
   await attempt(
     context,
     () => ref.read(apiProvider).markPaid(order.id, method),
-    done: '${order.number} is paid',
+    done: 'Marked as paid',
   );
 }
 
 Future<PayMethod?> _howPaid(BuildContext context, Order order, {String body = ''}) =>
     showAppSheet<PayMethod>(
       context,
-      title: 'How was ${order.bill.payable} paid?',
+      title: '${order.bill.payable} paid by',
       builder: (context) => Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
@@ -426,31 +408,34 @@ Future<void> askWhetherHandedOver(BuildContext context, WidgetRef ref, Order ord
     for (final l in order.lines)
       if (l.hasRecalled) l.name,
   ]);
-  final next = 'This ends the delivery. Then call $who and ask for the $what back.';
+  final next = 'Call $who and ask for the recalled $what back.';
   PayMethod? paidBy;
   if (order.payStatus == PayStatus.due && order.bill.payable.isPositive) {
     paidBy = await _howPaid(context, order, body: next);
     if (paidBy == null) return;
-  } else if (!await askFirst(context, title: '$who has the bag?', body: next, confirm: 'Yes')) {
+  } else if (!await askFirst(
+    context,
+    title: 'Already delivered',
+    body: next,
+    confirm: 'Mark as delivered',
+  )) {
     return;
   }
   if (!context.mounted) return;
   await attempt(
     context,
     () => ref.read(apiProvider).deliver(order.id, '', paidBy: paidBy),
-    done: '${order.number} is delivered',
+    done: 'Marked as delivered',
   );
 }
 
 /// Writes to the customer. The note stays on their order page.
 Future<void> writeShopNote(BuildContext context, WidgetRef ref, Order order) async {
-  final who = customerOf(order);
   final note = await askText(
     context,
-    title: 'Note to $who',
-    body: '$who sees it on the order page and gets a message.',
-    hint: 'For example: the syrup comes in a new box',
-    confirm: order.shopNote.isEmpty ? 'Send note' : 'Save note',
+    title: 'Note for ${customerOf(order)}',
+    hint: 'Message',
+    confirm: order.shopNote.isEmpty ? 'Send' : 'Save',
     initial: order.shopNote,
     required: false,
     maxLength: 300,
@@ -467,12 +452,10 @@ Future<void> writeShopNote(BuildContext context, WidgetRef ref, Order order) asy
 Future<void> askToUndoSale(BuildContext context, WidgetRef ref, Order order) async {
   final reason = await askText(
     context,
-    title: 'Undo sale ${order.number}',
-    body:
-        'The packs go back on the shelf. Give ${order.bill.total} back to the customer '
-        'over the counter.',
+    title: 'Undo sale',
+    body: 'Return ${order.bill.total} to the customer.',
     hint: 'Reason',
-    confirm: 'Undo this sale',
+    confirm: 'Undo sale',
     suggestions: const ['Wrong item', 'Wrong quantity', 'Customer changed their mind'],
     danger: true,
   );
@@ -480,7 +463,7 @@ Future<void> askToUndoSale(BuildContext context, WidgetRef ref, Order order) asy
   await attempt(
     context,
     () => ref.read(apiProvider).cancelOrder(order.id, reason),
-    done: 'Sale undone. Give ${order.bill.total} back.',
+    done: 'Sale undone. Return ${order.bill.total}.',
   );
 }
 
@@ -491,16 +474,15 @@ Future<void> askToCloseDelivery(
   Order order, {
   bool isRecalled = false,
 }) async {
-  final who = customerOf(order);
-  final rider = firstNameOf(order.rider?.name ?? '', unknown: 'the rider');
+  final rider = firstNameOf(order.rider?.name ?? '', unknown: 'The rider');
   final paid = order.payStatus == PayStatus.paid ? order.bill.total : order.bill.walletUsed;
   final reason = await askText(
     context,
-    title: 'Close this delivery',
-    body:
-        '${isRecalled ? '' : 'Do this when $rider cannot be reached. '}'
-        '${paid.isPositive ? '$who gets $paid back in the wallet' : '$who has not paid, so nothing has to go back'}, '
-        'and $rider is still paid for the trip. Nobody can buy the packs until the bag is back.',
+    title: 'Close delivery',
+    body: [
+      if (paid.isPositive) '${customerOf(order)} gets $paid back in the wallet.',
+      '$rider brings the bag back and is still paid.',
+    ].join(' '),
     hint: 'Reason',
     confirm: 'Close delivery',
     suggestions: [
@@ -515,6 +497,6 @@ Future<void> askToCloseDelivery(
   await attempt(
     context,
     () => ref.read(apiProvider).failDelivery(order.id, reason),
-    done: '${order.number} is closed',
+    done: 'Delivery closed',
   );
 }

@@ -8,6 +8,7 @@ import 'package:pharmacy_core/pharmacy_core.dart';
 import '../../core/format.dart';
 import '../../core/kit.dart';
 import '../../core/state/reads.dart';
+import '../common/open_hours.dart';
 import '../staff/large_text.dart';
 import '../staff/minute_builder.dart';
 import '../staff/notice_bell.dart';
@@ -19,6 +20,7 @@ import '../staff/unpack_bag.dart';
 import '../staff/when_seen.dart';
 import '../staff/words.dart';
 import 'widgets/needs_you.dart';
+import 'widgets/work_tile.dart';
 
 /// Today at the counter: the shutter, what needs a person now, how the day is going and
 /// what is running out.
@@ -27,11 +29,9 @@ class ShopHomeScreen extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final me = ref.watch(meProvider);
     final now = ref.watch(clockProvider)();
     return AppPage(
       title: 'Today',
-      subtitle: me == null ? null : '${greeting(now)}, ${me.firstName}',
       actions: const [NoticeBell()],
       children: [
         Arrive(
@@ -53,7 +53,7 @@ class ShopHomeScreen extends ConsumerWidget {
             ),
           ),
         ),
-        const SectionTitle('Today so far'),
+        const SectionTitle('Sales today'),
         Arrive(
           index: 2,
           child: MinuteBuilder(builder: (context, now) => _Figures(now: now)),
@@ -134,26 +134,22 @@ class _DoorState extends ConsumerState<_Door> {
             ),
           ),
         ),
-        const SizedBox(height: Gap.m),
+        const SizedBox(height: 14),
         MinuteBuilder(
           builder: (context, now) {
-            final open = ref.watch(openOrdersProvider.select((orders) => orders.length));
-            final (title, text) = _meaning(shop, now, open);
+            final toGo = ref.watch(openOrdersProvider.select((orders) => orders.length));
+            final (title, text) = _meaning(shop, now, toGo);
             return Semantics(
               liveRegion: true,
               child: Stretch(
                 child: Swap(
                   child: Column(
                     key: ValueKey(title),
-                    spacing: 2,
+                    spacing: 6,
                     children: [
-                      Text(title, textAlign: TextAlign.center, style: context.text.titleLarge),
+                      _State(title, isOpen: shop.openOn(now)),
                       if (text != null)
-                        Text(
-                          text,
-                          textAlign: TextAlign.center,
-                          style: context.text.bodyMedium!.copyWith(color: context.pal.muted),
-                        ),
+                        Text(text, textAlign: TextAlign.center, style: context.text.bodySmall),
                     ],
                   ),
                 ),
@@ -165,31 +161,57 @@ class _DoorState extends ConsumerState<_Door> {
     );
   }
 
-  static (String title, String? text) _meaning(ShopSettings shop, DateTime now, int open) {
-    final hours = '${minuteLabel(shop.opensAt)} to ${minuteLabel(shop.closesAt)}';
-    if (shop.openOn(now)) return ('Open', null);
-    final day = shop.shopDayOf(now);
-    if (!shop.opensOnDay(day)) {
-      return (
-        'Closed today, ${weekdayLabel(day.weekday)}',
-        'Customers can only order for a later day. Pull the shutter up to open for today.',
-      );
-    }
-    if (shop.open) {
-      return ('Outside your hours', 'Until $hours, customers can only order for a later time.');
-    }
+  /// What the shutter means at [now], and what customers can still do or wait for.
+  static (String title, String? text) _meaning(ShopSettings shop, DateTime now, int toGo) {
+    if (shop.openOn(now)) return (openWords(shop), null);
+    // Nobody but the shopkeeper knows when a shutter goes up again that they pulled down.
+    final opens = shop.open ? opensWhen(shop, now) : null;
     return (
-      'Closed',
-      open == 0
-          ? 'Customers can only order for a later time.'
-          : 'Customers can only order for a later time. '
-                '${open == 1 ? '1 order still has' : '$open orders still have'} to go out.',
+      shop.opensOnDay(shop.shopDayOf(now)) ? 'Closed' : 'Closed today',
+      opens != null
+          ? 'Opens $opens'
+          : toGo > 0
+          ? '${count(toGo, 'order')} still to deliver'
+          : 'Customers can order for later',
     );
   }
 }
 
-/// Sales, orders and the average basket beside the same weekday last week, and when in the
-/// day they came in.
+/// "Open until 9 pm", in the colour of what it says.
+class _State extends StatelessWidget {
+  const _State(this.words, {required this.isOpen});
+
+  final String words;
+  final bool isOpen;
+
+  @override
+  Widget build(BuildContext context) {
+    final pal = context.pal;
+    final (ink, back) = isOpen ? (pal.good, pal.goodSoft) : (pal.bad, pal.badSoft);
+    return DecoratedBox(
+      decoration: ShapeDecoration(color: back, shape: const StadiumBorder()),
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(14, 7, 16, 7),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          spacing: Gap.s,
+          children: [
+            DecoratedBox(
+              decoration: BoxDecoration(color: ink, shape: BoxShape.circle),
+              child: const SizedBox.square(dimension: 9),
+            ),
+            Flexible(
+              child: Text(words, style: context.text.titleSmall!.copyWith(color: ink)),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// Sales, orders and the average order beside the same weekday last week, and when in the day
+/// they came in.
 class _Figures extends ConsumerWidget {
   const _Figures({required this.now});
 
@@ -209,10 +231,9 @@ class _Figures extends ConsumerWidget {
       spacing: Gap.m,
       children: [
         StatTile(
-          label: 'Sales',
+          label: change.total == null ? 'Total' : 'Total vs last $day',
           figure: RollingMoney(value: today.total, style: style),
           change: change.total,
-          note: 'Last $day by this time ${before.total}',
           trend: [for (final d in week) d.minor],
         ),
         TileRow(
@@ -221,13 +242,11 @@ class _Figures extends ConsumerWidget {
               label: 'Orders',
               figure: RollingNumber(value: today.orders, style: style),
               change: change.orders,
-              note: 'Last $day ${before.orders}',
             ),
             StatTile(
-              label: 'Average basket',
-              figure: RollingMoney(value: today.basket, style: style),
+              label: 'Average order',
+              figure: RollingMoney(value: whole(today.basket), style: style),
               change: change.basket,
-              note: 'Last $day ${before.basket}',
             ),
           ],
         ),
@@ -235,15 +254,15 @@ class _Figures extends ConsumerWidget {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text('Sales by the hour', style: context.text.titleMedium),
+              Text('Sales by hour', style: context.text.titleMedium),
               const SizedBox(height: Gap.m),
               BarChart(
-                label: 'Sales by the hour today',
+                label: 'Sales by hour today',
                 height: 190,
                 series: hours.any((h) => h.counter.isPositive) ? const ('App', 'Counter') : null,
                 format: ChartFormat.money,
                 highlight: hours.indexWhere((h) => h.hour == now.hour),
-                empty: 'The first sale of the day shows here',
+                empty: 'No sales yet',
                 points: [
                   for (final h in hours)
                     ChartPoint(
@@ -266,7 +285,7 @@ class _Figures extends ConsumerWidget {
       use24HourClock ? '$hour' : '${hour % 12 == 0 ? 12 : hour % 12}${hour < 12 ? 'a' : 'p'}';
 }
 
-/// What is running low and what expires soon, in two lines.
+/// What is running low and what expires soon.
 class _Stock extends ConsumerWidget {
   const _Stock({required this.now});
 
@@ -275,37 +294,26 @@ class _Stock extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final products = ref.watch(productsProvider);
-    final low = runningLow(products, now), soon = expiringSoon(products, now);
-    String names(Iterable<String> all, String none) {
-      final unique = {...all};
-      return unique.isEmpty
-          ? none
-          : joinWords([...unique.take(2), if (unique.length > 2) '${unique.length - 2} more']);
-    }
+    final low = runningLow(products, now).length, soon = expiringSoon(products, now).length;
 
     void open(StockFilter filter) {
       ref.read(stockViewProvider.notifier).show(filter);
       context.go(Paths.shopStock);
     }
 
-    return PanelGroup(
-      children: [
-        PanelRow(
-          icon: Icons.trending_down_rounded,
-          title: 'Running low',
-          subtitle: names(low.map((p) => p.name), 'Every shelf is well filled'),
-          value: low.isEmpty ? null : '${low.length}',
-          onTap: () => open(low.isEmpty ? StockFilter.all : StockFilter.low),
+    return TileRow(
+      tiles: [
+        WorkTile(
+          art: const Spot(SpotKind.stock, size: WorkTile.artSize),
+          label: 'Running low',
+          count: low,
+          onTap: () => open(low == 0 ? StockFilter.all : StockFilter.low),
         ),
-        PanelRow(
-          icon: Icons.event_busy_rounded,
-          title: 'Expiring soon',
-          subtitle: names(
-            soon.map((s) => s.product.name),
-            'Nothing in the next $expirySoonDays days',
-          ),
-          value: soon.isEmpty ? null : '${soon.length}',
-          onTap: () => open(soon.isEmpty ? StockFilter.all : StockFilter.expiring),
+        WorkTile(
+          art: const Spot(SpotKind.waiting, size: WorkTile.artSize),
+          label: 'Expiring soon',
+          count: soon,
+          onTap: () => open(soon == 0 ? StockFilter.all : StockFilter.expiring),
         ),
       ],
     );

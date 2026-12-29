@@ -15,7 +15,7 @@ import 'quiet.dart';
 final class Decision {
   const Decision._({required this.words, required this.tell, this.orderId, this.step, this.paper});
 
-  /// Stands beside "Undo": "P-1440 accepted".
+  /// Stands beside "Undo": "Order accepted".
   final String words;
 
   /// The order that goes on with it, and what happened to it.
@@ -80,7 +80,7 @@ final class Decisions extends Notifier<List<Decision>> {
     _decide(
       context,
       Decision._(
-        words: '${order.number} accepted',
+        words: 'Order accepted',
         orderId: order.id,
         step: _step(OrderStatus.accepted),
         tell: () => _move(order.id, OrderStatus.accepted),
@@ -95,7 +95,7 @@ final class Decisions extends Notifier<List<Decision>> {
     _decide(
       context,
       Decision._(
-        words: '${order.number} packed',
+        words: 'Order packed',
         orderId: order.id,
         step: _step(OrderStatus.packed),
         tell: () => _move(order.id, OrderStatus.packed),
@@ -117,7 +117,7 @@ final class Decisions extends Notifier<List<Decision>> {
   }) => _decide(
     context,
     Decision._(
-      words: accepts == null ? 'Approved' : '${accepts.number} accepted',
+      words: accepts == null ? 'Prescription approved' : 'Order accepted',
       paper: paper,
       orderId: accepts?.id,
       step: accepts == null ? null : _step(OrderStatus.accepted),
@@ -141,7 +141,7 @@ final class Decisions extends Notifier<List<Decision>> {
   }) => _decide(
     context,
     Decision._(
-      words: 'Not on the prescription',
+      words: 'New prescription requested',
       paper: paper,
       tell: () => review(ref.read(apiProvider)),
     ),

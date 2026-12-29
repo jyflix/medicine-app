@@ -134,12 +134,16 @@ class _CapsuleTabsState<T> extends State<CapsuleTabs<T>> with TickerProviderStat
         borderRadius: BorderRadius.circular(100),
         child: LayoutBuilder(
           builder: (context, box) {
-            final words = [for (final o in widget.options) _Words.widthOf(context, o, style) + 24];
-            final wanted = words.reduce((a, b) => a + b);
-            final room = box.hasBoundedWidth ? box.maxWidth - _inset * 2 : wanted;
-            // A little smaller is better than having to scroll.
-            final shrink = (room / wanted).clamp(0.86, 1.0);
-            final edges = _share([for (final w in words) w * shrink], room);
+            final words = [for (final o in widget.options) _Words.widthOf(context, o, style)];
+            final wanted = words.reduce((a, b) => a + b), many = words.length;
+            final room = box.hasBoundedWidth ? box.maxWidth - _inset * 2 : wanted + 24 * many;
+            // Where there is little room the words come closer together, and then all of them get
+            // a little smaller. The large letters of the settings can give up what they have
+            // gained. Only after that the bar scrolls.
+            final air = ((room - wanted) / many).clamp(12.0, 24.0);
+            final least = math.min(0.86, 0.96 / math.min(context.letters, 1.42));
+            final shrink = ((room - air * many) / wanted).clamp(least, 1.0);
+            final edges = _share([for (final w in words) w * shrink + air], room);
             // The same list as before means nothing has to move.
             if (!listEquals(edges, _edges)) _edges = edges;
             final fit = (room, MediaQuery.textScalerOf(context));

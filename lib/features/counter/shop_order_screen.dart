@@ -12,7 +12,6 @@ import '../../core/state/reads.dart';
 import '../common/order_parts.dart';
 import '../staff/cautions.dart';
 import '../staff/decisions.dart';
-import '../staff/large_text.dart';
 import '../staff/order_facts.dart';
 import '../staff/order_sheets.dart';
 import '../staff/order_steps.dart';
@@ -151,7 +150,7 @@ class _OrderPageState extends ConsumerState<_OrderPage> {
       _show(line);
       if (!_packed(order).contains(line.productId)) return _tick(order, line, true);
       Haptics.tick();
-      return Toast.show(context, '${line.name} is in the bag already');
+      return Toast.show(context, '${line.name} is already in the bag');
     }
     final twins = {
       for (final p in shelf)
@@ -166,9 +165,9 @@ class _OrderPageState extends ConsumerState<_OrderPage> {
     Toast.show(
       context,
       found == null
-          ? 'No product has the barcode $code'
+          ? 'Unknown barcode $code'
           : meant == null
-          ? '${found.name} is not on this order'
+          ? '${found.name} is not in this order'
           : 'This is ${found.name} by ${found.maker}',
       tone: Tone.bad,
     );
@@ -226,9 +225,8 @@ class _OrderPageState extends ConsumerState<_OrderPage> {
         children: [
           EmptyState(
             art: const Spot(SpotKind.search),
-            title: 'This order is no longer here',
-            body: 'The message that led here may be an old one.',
-            action: 'See all orders',
+            title: 'Order not found',
+            action: 'View orders',
             onAction: () => context.go(Paths.shopOrders),
           ),
         ],
@@ -240,10 +238,9 @@ class _OrderPageState extends ConsumerState<_OrderPage> {
   /// A sale over the counter is over the moment it is made, so this is its receipt.
   Widget _sale(Order order) {
     final now = ref.watch(clockProvider)();
-    final name = order.customer.name;
     return AppPage(
-      title: order.number,
-      subtitle: '${name.isEmpty ? walkInCustomer : name}, ${dayTimeLabel(order.createdAt, now)}',
+      title: _nameOf(order),
+      subtitle: '${order.number}, ${midSentence(dayTimeLabel(order.createdAt, now))}',
       actions: [if (order.customer.phone.isNotEmpty) _call(order)],
       children: [
         if (order.status.isFailed) Arrive(child: OverPanel(order)),
@@ -254,10 +251,13 @@ class _OrderPageState extends ConsumerState<_OrderPage> {
             child: Panel(child: RefundList(order, now: now)),
           ),
         if (order.needsRx) Arrive(index: 2, child: RegisterFacts(order)),
-        Arrive(index: 3, child: MoreActions(order: order, rx: null)),
+        Arrive(index: 3, child: SaleActions(order)),
       ],
     );
   }
+
+  static String _nameOf(Order order) =>
+      order.customer.name.isEmpty ? walkInCustomer : order.customer.name;
 
   Widget _call(Order order) => RoundButton(
     icon: Icons.call_outlined,
@@ -314,7 +314,7 @@ class _OrderPageState extends ConsumerState<_OrderPage> {
             ? PanelGroup(
                 children: [
                   RiderLine(order),
-                  if (status == OrderStatus.packed) PrintBill(order, rx),
+                  if (status == OrderStatus.packed) ...[PrintBill(order, rx), ReopenBag(order)],
                 ],
               )
             : null,
@@ -339,14 +339,14 @@ class _OrderPageState extends ConsumerState<_OrderPage> {
             : null,
       ),
       _Block(status.isOpen && order.customerNote.isNotEmpty ? CustomerNote(order) : null),
+      const _Heading('Items'),
       _Block(
         PackingList(
           lines: order.lines,
           packed: packed,
           pictureOf: _pictureOf,
           shakerOf: _rowOf,
-          // A line may come without its maker. Then the shelf knows it.
-          makerOf: (line) => line.maker.isEmpty ? shelf[line.productId]?.maker ?? '' : line.maker,
+          kindOf: (line) => _kindOf(line, shelf),
           batches: status != OrderStatus.placed,
           flagged: {for (final c in cautions) ...c.productIds},
           stays: early ? staysInShop(order, find) : const {},
@@ -358,45 +358,50 @@ class _OrderPageState extends ConsumerState<_OrderPage> {
       ),
       _Block(
         early
-            ? PanelGroup(
-                children: [
-                  PanelRow(
-                    icon: Icons.remove_shopping_cart_outlined,
-                    title: 'Something is not available',
-                    onTap: () => takeOffOrder(context, order),
-                  ),
-                ],
+            ? Center(
+                child: CapsuleButton(
+                  label: 'Item not available',
+                  icon: Icons.remove_shopping_cart_outlined,
+                  small: true,
+                  expand: false,
+                  tone: ButtonTone.soft,
+                  onPressed: () => takeOffOrder(context, order).ignore(),
+                ),
               )
             : null,
       ),
       const _Heading('Delivery'),
       _Block(DeliveryGroup(order)),
-      if (order.needsRx && (rx != null || status == OrderStatus.delivered)) ...[
+      // While it has to be reviewed first, it stands at the top.
+      if (order.needsRx &&
+          (rx == null ? status == OrderStatus.delivered : !inShop || gate != RxGate.pending)) ...[
         const _Heading('Prescription'),
         _Block(rx == null ? RegisterFacts(order) : RxLine(rx)),
       ],
-      const _Heading('Payment'),
-      _Block(PaymentBlock(order)),
+      const _Heading('Bill'),
+      _Block(BillBlock(order, rx)),
       if (!status.isFailed && order.refunds.isNotEmpty)
         _Block(Panel(child: RefundList(order, now: now))),
-      _Block(MoreActions(order: order, rx: rx, prints: status != OrderStatus.packed)),
-      const _Heading('What happened'),
-      Panel(
-        child: OrderTimeline(
-          order: order,
-          me: me?.id,
-          now: now,
-          nameOf: (id) => ref.row(Col.users, id)?.name,
+      const _Heading('Order updates'),
+      _Block(
+        Panel(
+          child: OrderTimeline(
+            order: order,
+            me: me?.id,
+            now: now,
+            nameOf: (id) => ref.row(Col.users, id)?.name,
+          ),
         ),
       ),
+      _Block(status.isOpen ? OrderActions(order) : null),
     ];
 
     // What is not there takes no turn, or the others would leave a hole while they come in.
     var turn = 0;
     final page = AppPage(
       controller: _scroll,
-      title: order.number,
-      subtitle: '${order.customer.name}${order.byPhone ? ' by phone' : ''}, ${_about(order, now)}',
+      title: _nameOf(order),
+      subtitle: [order.number, ?_about(order, now)].join(', '),
       actions: [
         if (customer != null)
           RoundButton(
@@ -444,14 +449,31 @@ class _OrderPageState extends ConsumerState<_OrderPage> {
     );
   }
 
-  static String _about(Order order, DateTime now) => switch (Stage.of(order)) {
-    Stage.done => midSentence(dayLabel(order.createdAt, now)),
-    Stage.road => '${distanceLabel(order.distanceKm)} away',
-    _ => midSentence(slotLabel(order.slot, now)),
+  /// What is special about an order: that it is for later, or from another day, or came by phone.
+  static String? _about(Order order, DateTime now) => switch (order) {
+    _ when Stage.of(order) == Stage.done =>
+      DateUtils.isSameDay(order.createdAt, now)
+          ? null
+          : midSentence(dayLabel(order.createdAt, now)),
+    _ when order.isScheduled => midSentence(slotLabel(order.slot, now)),
+    _ => order.byPhone ? 'by phone' : null,
   };
 
+  /// What tells [line] from others of its name on the [shelf]: who makes it, or else how much is in
+  /// a pack.
+  static String _kindOf(OrderLine line, Map<String, Product> shelf) {
+    // A line may come without its maker. Then the shelf knows it.
+    final maker = line.maker.isEmpty ? shelf[line.productId]?.maker ?? '' : line.maker;
+    final others = shelf.values.where((p) => p.name == line.name && p.id != line.productId);
+    final byMaker = maker.isNotEmpty && others.any((p) => p.maker != maker);
+    return [
+      if (byMaker) maker,
+      if (!byMaker || others.any((p) => p.maker == maker)) packOf(line),
+    ].join(', ');
+  }
+
   Future<void> _takeOff(Order order, OrderLine line) =>
-      takeOffOrder(context, order, productId: line.productId, title: 'Take it off the order?');
+      takeOffOrder(context, order, productId: line.productId, title: removeItem);
 
   /// What comes next. The button never moves, only its words change.
   Widget _next(Order order, RxGate gate, Set<String> packed, FindProduct find) {
@@ -470,7 +492,7 @@ class _OrderPageState extends ConsumerState<_OrderPage> {
     return switch (NextStep.of(order, gate, find)) {
       NextStep.check => StepButton(
         step: NextStep.check,
-        label: 'Check prescription',
+        label: 'Review prescription',
         icon: Icons.description_outlined,
         onPressed: () => openPrescription(context, order.prescriptionId!, fromOrder: true),
       ),
@@ -487,7 +509,7 @@ class _OrderPageState extends ConsumerState<_OrderPage> {
       ),
       NextStep.swap => StepButton(
         step: NextStep.swap,
-        label: 'Swap the batch',
+        label: 'Swap batch',
         icon: Icons.swap_horiz_rounded,
         onPressed: () => swapRecalled(context, ref, order),
       ),
@@ -495,7 +517,7 @@ class _OrderPageState extends ConsumerState<_OrderPage> {
         final line = order.lines.firstWhere((l) => stays.contains(l.productId));
         return StepButton(
           step: NextStep.takeOff,
-          label: isLargeText(context) ? 'Take it off' : 'Take ${line.name} off',
+          label: removeItem,
           onPressed: () => _takeOff(order, line).ignore(),
         );
       }(),
@@ -506,20 +528,20 @@ class _OrderPageState extends ConsumerState<_OrderPage> {
       ),
       NextStep.pack => StepButton(
         step: NextStep.pack,
-        label: 'Packed',
+        label: 'Mark as packed',
         icon: Icons.shopping_bag_rounded,
         onPressed: () => _finish(order),
       ),
       NextStep.give => StepButton(
         step: NextStep.give,
-        label: 'Give to rider',
+        label: 'Assign rider',
         icon: Icons.two_wheeler_rounded,
         onPressed: () => unawaited(giveToRider(context, order)),
       ),
       NextStep.wait => StepButton(
         step: NextStep.wait,
         label: order.status == OrderStatus.placed
-            ? 'Waiting for a prescription'
+            ? 'Waiting for ${customerOf(order)}'
             : 'Waiting for ${firstNameOf(order.rider?.name ?? '', unknown: 'the rider')}',
         onPressed: null,
       ),

@@ -3,18 +3,17 @@ import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:pharmacy_core/pharmacy_core.dart';
 
-import '../../../core/brand.dart';
 import '../../../core/format.dart';
 import '../../../core/kit.dart';
 import '../../../core/state/reads.dart';
-import '../../staff/large_text.dart';
 import '../../staff/order_steps.dart';
 import '../../staff/prescriptions.dart';
 import '../../staff/riders_here.dart';
-import '../../staff/ring_row.dart';
 import '../../staff/unpack_bag.dart';
+import 'folding_grid.dart';
 import 'folding_group.dart';
 import 'wait_ring.dart';
+import 'work_tile.dart';
 
 /// Questions for the pharmacist that nobody has answered yet, each with since when somebody waits.
 /// The one who has waited longest comes first.
@@ -31,8 +30,9 @@ final questionsProvider = Provider.autoDispose<List<(ChatThread, DateTime)>>((re
   ]..sort((a, b) => a.$2.compareTo(b.$2));
 });
 
-/// Everything that waits for a person at the counter, the most pressing on top. Each line is
-/// one tap away from the place where it gets done, and folds up once it is.
+/// Everything that waits for a person at the counter, the most pressing on top: a rider who stands
+/// there, then new orders, then the rest as tiles. Each is one tap away from the place where it
+/// gets done, and goes once it is.
 class NeedsYou extends ConsumerWidget {
   const NeedsYou(this.waiting, {super.key, required this.now});
 
@@ -42,222 +42,231 @@ class NeedsYou extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final (:fresh, :rx, :pack, :bags, :cash) = waiting;
-    final questions = ref.watch(questionsProvider);
+    final questions = ref.watch(questionsProvider), back = ref.watch(comingBackProvider);
+    void open(String path) => context.push<void>(path).ignore();
 
     /// One thing opens itself. Several open the list they are in.
     void toOrders(List<Order> orders, Stage stage) {
       if (orders.length == 1) {
-        context.push<void>(Paths.shopOrder(orders.first.id)).ignore();
+        open(Paths.shopOrder(orders.first.id));
       } else {
         ref.read(stageProvider.notifier).show(stage);
         context.go(Paths.shopOrders);
       }
     }
 
-    final lines = [
-      for (final here in RidersHere.others(context, ref))
-        _Line(
-          key: ValueKey('here ${here.rider.id}'),
-          badge: Avatar(name: here.rider.name, tint: tintOf(here.rider.id), size: 56),
-          title: '${here.name} is here',
-          text: [
-            'For ${here.next.number}',
-            if (now.difference(here.since).inMinutes > 0) spanLabel(now.difference(here.since)),
-            if (!here.isReady) 'not packed yet',
-          ].join(', '),
-          code: here.isReady ? here.next.pickupCode : null,
-          onTap: () => context.push<void>(Paths.shopOrder(here.next.id)).ignore(),
-        ),
-      if (fresh.isNotEmpty)
-        _Line(
-          key: const ValueKey('fresh'),
-          count: fresh.length,
-          since: fresh.first.createdAt,
-          title: fresh.length == 1 ? 'New order' : 'New orders',
-          text: '${customerOf(fresh.first)} has waited ${_waited(fresh.first.createdAt)}',
-          onTap: () => toOrders(fresh, Stage.fresh),
-        ),
+    final tiles = [
       if (rx.isNotEmpty)
-        _Line(
+        WorkTile(
           key: const ValueKey('rx'),
+          art: const Spot(SpotKind.prescription, size: WorkTile.artSize),
+          label: 'Prescriptions',
           count: rx.length,
-          title: rx.length == 1 ? 'Prescription to check' : 'Prescriptions to check',
-          text:
-              '${rx.first.patientName}, '
-              '${midSentence(agoLabel(ref.watch(rxWaitsSinceProvider(rx.first.id)) ?? rx.first.createdAt, now))}',
           onTap: () => rx.length == 1
               ? openPrescription(context, rx.first.id)
-              : context.push<void>(Paths.shopPrescriptions).ignore(),
+              : open(Paths.shopPrescriptions),
         ),
       if (questions.isNotEmpty)
-        _Line(
+        WorkTile(
           key: const ValueKey('questions'),
+          art: const Spot(SpotKind.messages, size: WorkTile.artSize),
+          label: 'Questions',
           count: questions.length,
-          title: questions.length == 1 ? 'Question' : 'Questions',
-          text:
-              '${questions.first.$1.customerName.split(' ').first} has waited '
-              '${_waited(questions.first.$2)}',
-          onTap: () => context.push<void>(Paths.chat(questions.first.$1.id)).ignore(),
+          onTap: () => open(Paths.chat(questions.first.$1.id)),
         ),
       if (pack.isNotEmpty)
-        _Line(
+        WorkTile(
           key: const ValueKey('pack'),
+          art: const Spot(SpotKind.basket, size: WorkTile.artSize),
+          label: 'To pack',
           count: pack.length,
-          title: pack.length == 1 ? 'Order to pack' : 'Orders to pack',
-          text:
-              '${customerOf(pack.first)}, ${pack.first.packedCount} of '
-              '${pack.first.lines.length} in the bag',
           onTap: () => toOrders(pack, Stage.packing),
         ),
-      for (final o in ref.watch(comingBackProvider))
-        _Line(
-          key: ValueKey('back ${o.id}'),
-          badge: const IconWell(Icons.keyboard_return_rounded, size: 56),
-          title: 'Bag to unpack',
-          text: '${bringsBackWords(o)}, ${o.number}',
-          onTap: () => context.push<void>(Paths.shopOrder(o.id)).ignore(),
+      if (back.isNotEmpty)
+        WorkTile(
+          key: const ValueKey('back'),
+          art: const Spot(SpotKind.orders, size: WorkTile.artSize),
+          label: 'Returns',
+          count: back.length,
+          onTap: () => open(Paths.shopOrder(back.first.id)),
         ),
       if (bags.isNotEmpty)
-        _Line(
+        WorkTile(
           key: const ValueKey('bags'),
+          art: const Scooter(size: WorkTile.artSize, rider: false),
+          label: 'Waiting for rider',
           count: bags.length,
-          title: bags.length == 1 ? 'Bag waiting for a rider' : 'Bags waiting for a rider',
-          text:
-              '${customerOf(bags.first)}, packed '
-              '${midSentence(agoLabel(bags.first.timeOf(OrderStatus.packed) ?? bags.first.updatedAt, now))}',
           onTap: () => toOrders(bags, Stage.packing),
         ),
       if (cash.isNotEmpty)
-        _Line(
+        WorkTile(
           key: const ValueKey('cash'),
-          count: cash.length,
-          title: 'Cash to collect',
-          text: joinWords([
-            for (final b in cash.take(3)) b.rider.firstName,
-            if (cash.length > 3) '${cash.length - 3} more',
-          ]),
-          value: Money.sum(cash.map((b) => b.cash)),
-          onTap: () => context.push<void>(Paths.shopRiders).ignore(),
+          art: const Spot(SpotKind.wallet, size: WorkTile.artSize),
+          label: 'Cash to collect',
+          amount: Money.sum(cash.map((b) => b.cash)),
+          onTap: () => open(Paths.shopRiders),
         ),
     ];
+    final work = [
+      for (final here in RidersHere.others(context, ref))
+        _RiderCard(
+          key: ValueKey('here ${here.rider.id}'),
+          here,
+          onTap: () => open(Paths.shopOrder(here.next.id)),
+        ),
+      if (fresh.isNotEmpty)
+        _NewOrders(
+          key: const ValueKey('fresh'),
+          count: fresh.length,
+          since: fresh.first.createdAt,
+          now: now,
+          onTap: () => toOrders(fresh, Stage.fresh),
+        ),
+      if (tiles.isNotEmpty)
+        FoldingGrid(key: const ValueKey('tiles'), height: WorkTile.heightOf(context), tiles: tiles),
+    ];
     return Unfold(
-      child: lines.isEmpty
-          ? Panel(
-              key: const ValueKey('nothing'),
-              child: EmptyState(
-                art: const Spot(SpotKind.allDone, size: 128),
-                title: 'All caught up',
-                body: ref.watch(willRingProvider)
-                    ? 'Your phone rings for new orders while $appName is open.'
-                    : 'New orders appear here by themselves.',
-              ),
+      child: work.isEmpty
+          ? const Panel(
+              key: ValueKey('nothing'),
+              child: EmptyState(art: Spot(SpotKind.allDone, size: 128), title: 'All caught up'),
             )
-          : FoldingGroup(key: const ValueKey('lines'), rows: lines),
+          : FoldingColumn(key: const ValueKey('work'), children: work),
     );
   }
-
-  String _waited(DateTime since) => spanLabel(now.difference(since));
 }
 
-class _Line extends StatelessWidget {
-  const _Line({
+/// New orders, in the colour of the shop, with a ring that empties while the first customer waits
+/// for a yes.
+class _NewOrders extends StatelessWidget {
+  const _NewOrders({
     super.key,
-    this.count = 1,
-    this.badge,
-    required this.title,
-    required this.text,
+    required this.count,
+    required this.since,
+    required this.now,
     required this.onTap,
-    this.since,
-    this.value,
-    this.code,
   });
 
   final int count;
-
-  /// Stands in the place of the [count].
-  final Widget? badge;
-  final String title;
-  final String text;
+  final DateTime since;
+  final DateTime now;
   final VoidCallback onTap;
-
-  /// Draws a ring that empties while a customer waits for an answer.
-  final DateTime? since;
-
-  /// An amount of money at the end of the line.
-  final Money? value;
-
-  /// The digits that somebody waits to hear.
-  final String? code;
 
   @override
   Widget build(BuildContext context) {
-    final pal = context.pal;
-    final number = MediaQuery.withNoTextScaling(
-      child: RollingNumber(
-        value: count,
-        style: numberStyle(23, color: since == null ? pal.onSoft : pal.ink),
-      ),
-    );
-    final badge = this.badge != null
-        ? this.badge!
-        : since == null
-        ? DecoratedBox(
-            decoration: BoxDecoration(shape: BoxShape.circle, color: pal.soft),
-            child: SizedBox.square(dimension: 56, child: Center(child: number)),
-          )
-        : WaitRing(since: since!, size: 56, child: number);
-    final words = Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        WholeWords(child: Text(title, style: context.text.titleMedium)),
-        const SizedBox(height: 1),
-        WholeWords(child: Text(text, style: context.text.bodySmall)),
-      ],
-    );
-    final end = switch ((value, code)) {
-      (final value?, _) => RollingMoney(
-        value: value,
-        style: numberStyle(17, color: pal.ink),
-      ),
-      (_, final code?) => MediaQuery.withNoTextScaling(
-        child: Text(code, style: numberStyle(22, color: pal.ink).copyWith(letterSpacing: 2)),
-      ),
-      _ => null,
-    };
-    final more = Icon(Icons.chevron_right_rounded, color: pal.muted);
-
-    return Pressable(
+    final pal = context.pal, title = count == 1 ? 'New order' : 'New orders';
+    final waits = now.difference(since).inMinutes < 1
+        ? 'Just now'
+        : 'Waiting ${spanLabel(now.difference(since))}';
+    return Panel(
+      color: pal.primary,
+      padding: const EdgeInsets.all(16),
       onTap: onTap,
-      depth: 0.985,
-      label: [
-        if (this.badge == null) '$count',
-        title,
-        text,
-        ?value?.format(),
-        if (code != null) 'the code is ${code!.split('').join(' ')}',
-      ].join(', '),
-      child: Padding(
-        padding: const EdgeInsets.fromLTRB(16, 11, 14, 11),
-        child: isLargeText(context)
-            ? Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Row(children: [badge, const Spacer(), more]),
-                  const SizedBox(height: Gap.s),
-                  words,
-                  ?end,
-                ],
-              )
-            : Row(
-                children: [
-                  badge,
-                  const SizedBox(width: 16),
-                  Expanded(child: words),
-                  if (end != null) ...[const SizedBox(width: 12), end],
-                  const SizedBox(width: 4),
-                  more,
-                ],
+      label: '$count, $title, $waits',
+      child: Row(
+        children: [
+          WaitRing(
+            since: since,
+            size: 54,
+            onDisc: true,
+            child: MediaQuery.withNoTextScaling(
+              child: RollingNumber(value: count, style: numberStyle(24, color: pal.ink)),
+            ),
+          ),
+          const SizedBox(width: 14),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(title, style: context.text.titleLarge!.copyWith(color: pal.onPrimary)),
+                Text(
+                  waits,
+                  style: context.text.bodySmall!.copyWith(
+                    color: pal.onPrimary.withValues(alpha: 0.82),
+                  ),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(width: Gap.m),
+          DecoratedBox(
+            decoration: BoxDecoration(
+              color: pal.onPrimary.withValues(alpha: 0.16),
+              shape: BoxShape.circle,
+            ),
+            child: SizedBox.square(
+              dimension: 40,
+              child: Icon(Icons.arrow_forward_rounded, size: 22, color: pal.onPrimary),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// A rider at the counter, with the code they wait to hear for the bag that can go with them.
+class _RiderCard extends StatelessWidget {
+  const _RiderCard(this.here, {super.key, required this.onTap});
+
+  final RiderHere here;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final pal = context.pal, title = isHere(here.name);
+    final order = here.isReady ? here.next.number : '${here.next.number}, not packed yet';
+    final code = here.isReady ? here.next.pickupCode : null;
+    return Panel(
+      color: pal.accent,
+      padding: const EdgeInsets.all(16),
+      onTap: onTap,
+      label: [title, order, if (code != null) 'the code is ${code.split('').join(' ')}'].join(', '),
+      child: Row(
+        children: [
+          DecoratedBox(
+            decoration: BoxDecoration(color: pal.surface, shape: BoxShape.circle),
+            child: Padding(
+              padding: const EdgeInsets.all(3),
+              child: Avatar(name: here.rider.name, tint: tintOf(here.rider.id), size: 46),
+            ),
+          ),
+          const SizedBox(width: 14),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                WholeWords(
+                  child: Text(
+                    title,
+                    style: context.text.titleMedium!.copyWith(color: pal.onAccent),
+                  ),
+                ),
+                Text(
+                  order,
+                  style: context.text.bodySmall!.copyWith(
+                    color: pal.onAccent.withValues(alpha: 0.82),
+                  ),
+                ),
+              ],
+            ),
+          ),
+          if (code != null) ...[
+            const SizedBox(width: Gap.m),
+            DecoratedBox(
+              decoration: ShapeDecoration(color: pal.surface, shape: const StadiumBorder()),
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(14, 8, 12, 8),
+                child: MediaQuery.withNoTextScaling(
+                  child: Text(
+                    code,
+                    style: numberStyle(22, color: pal.ink).copyWith(letterSpacing: 2),
+                  ),
+                ),
               ),
+            ),
+          ],
+        ],
       ),
     );
   }

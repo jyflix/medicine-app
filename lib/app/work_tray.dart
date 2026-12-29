@@ -46,6 +46,9 @@ class _WorkTrayState extends ConsumerState<WorkTray> {
   /// How long the swipe takes to click shut and to show its tick.
   static const _shut = Duration(milliseconds: 490);
 
+  /// A phone on its side has little room above the bar.
+  bool get _isLow => MediaQuery.sizeOf(context).height < 480;
+
   @override
   void didUpdateWidget(WorkTray old) {
     super.didUpdateWidget(old);
@@ -65,9 +68,8 @@ class _WorkTrayState extends ConsumerState<WorkTray> {
     children: [
       widget.child,
       MediaQuery.withClampedTextScaling(
-        // On a phone on its side there is little room above the bar. Larger letters would make
-        // the whole card so small that nobody could hit its button.
-        maxScaleFactor: MediaQuery.sizeOf(context).height < 480 ? 1.3 : double.infinity,
+        // Larger letters would make the whole card so small there that nobody could hit its button.
+        maxScaleFactor: _isLow ? 1.3 : double.infinity,
         child: _Pile(
           // Whoever is typing has their eyes and hands on something up there.
           cards: MediaQuery.viewInsetsOf(context).bottom > 0
@@ -107,7 +109,7 @@ class _WorkTrayState extends ConsumerState<WorkTray> {
           onAway: () => _putAway((n) => n.route == item.notice.route),
           child: switch (item) {
             WorkItem(:final paper?) => _PaperCard(paper),
-            WorkItem(:final order) => OrderCard(order!, isNew: true),
+            WorkItem(:final order) => OrderCard(order!, pictures: !_isLow),
           },
         ),
     ];
@@ -194,25 +196,28 @@ class _PaperCard extends StatelessWidget {
   Widget build(BuildContext context) => Panel(
     padding: const EdgeInsets.all(14),
     onTap: () => openPrescription(context, paper.id),
-    label: ['Check the prescription for ${paper.patientName}', ?paper.sender].join(', '),
+    label: ['New prescription for ${paper.patientName}', ?paper.sender].join(', '),
     child: Row(
       children: [
         if (context.roomy) ...[RxThumb(paper, width: 54), const SizedBox(width: 14)],
         Expanded(
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
+            spacing: 2,
             children: [
-              Text('Prescription to check', style: context.text.titleMedium),
-              const SizedBox(height: 2),
-              Text(
-                ['For ${paper.patientName}', ?paper.sender].join('. '),
-                style: context.text.bodyMedium!.copyWith(color: context.pal.muted),
-              ),
+              Text('New prescription', style: context.text.titleMedium),
+              Text(paper.patientName, style: context.text.bodySmall),
             ],
           ),
         ),
-        const SizedBox(width: 8),
-        Icon(Icons.chevron_right_rounded, color: context.pal.muted),
+        const SizedBox(width: Gap.m),
+        DecoratedBox(
+          decoration: BoxDecoration(color: context.pal.primary, shape: BoxShape.circle),
+          child: SizedBox.square(
+            dimension: 44,
+            child: Icon(Icons.arrow_forward_rounded, size: 22, color: context.pal.onPrimary),
+          ),
+        ),
       ],
     ),
   );

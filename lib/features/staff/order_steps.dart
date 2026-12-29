@@ -134,16 +134,16 @@ RxGate rxGateOf(Order order, Prescription? rx, Role? role, FindProduct find) =>
 
 /// The one thing the counter has to do next with an order.
 enum NextStep {
-  check('Check prescription'),
+  check('Review prescription'),
   accept('Accept'),
   pack('Pack'),
 
   /// Something in it was called back by its maker.
-  swap('Swap packs'),
+  swap('Swap batch'),
 
   /// Something in it is only handed over in the shop.
-  takeOff('Take off'),
-  give('Give to rider'),
+  takeOff('Remove item'),
+  give('Assign rider'),
 
   /// Somebody else is at work: the customer, or the rider.
   wait('');
@@ -189,10 +189,15 @@ Set<String> staysInShop(Order order, FindProduct find) => {
   return (
     productId: line.productId,
     words:
-        'Asked for ${other == null ? 'another one' : nameBeside(other, line)}, until '
-        '${clockLabel(offer.until)}',
+        'Offered ${other == null ? 'another one' : brandBeside(other, line)}, until '
+        '${clockLabel(offer.until).replaceAll(' ', '\u00a0')}',
   );
 }
+
+/// What to call [p] where [line] is named already: who makes it, if two makers gave it the same
+/// name.
+String brandBeside(Product p, OrderLine line) =>
+    p.name == line.name && p.maker.isNotEmpty ? p.maker : p.name;
 
 /// Since when a prescription waits for a pharmacist: since it was sent or, if it was good
 /// already, since an order came with something new to look for on it. Null when it does not.

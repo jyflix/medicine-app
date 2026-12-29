@@ -3,11 +3,16 @@ import 'dart:math' as math;
 import 'package:material_ui/material_ui.dart';
 import 'package:pharmacy_core/pharmacy_core.dart';
 
-import '../../../core/format.dart';
 import '../../../core/kit.dart';
 import '../../common/layout.dart';
 import '../../staff/large_text.dart';
 import 'tick_ring.dart';
+
+/// How much is in one pack of [line]: "Strip of 15". Whether they are tablets or capsules can be
+/// seen in the picture, and is printed on the strip. A number stays with what it counts.
+String packOf(OrderLine line) => line.pack
+    .replaceFirstMapped(RegExp(r'^(Strip of \d+) (tablets|capsules)$'), (found) => found[1]!)
+    .replaceAll(RegExp(r'(?<=\d) '), '\u00a0');
 
 /// The items of an order. While the bag is packed they are ticked off one by one, and the whole
 /// row is the button. A ticked item leaves an empty place behind: its pack is in the bag. Before
@@ -19,7 +24,7 @@ class PackingList extends StatefulWidget {
     required this.packed,
     required this.pictureOf,
     required this.shakerOf,
-    required this.makerOf,
+    required this.kindOf,
     this.batches = true,
     this.onTick,
     this.onMissing,
@@ -38,8 +43,9 @@ class PackingList extends StatefulWidget {
   /// The key for an item's row, which shakes its head at a wrong pack.
   final Key Function(String productId) shakerOf;
 
-  /// Several makers sell the same medicine under one name.
-  final String Function(OrderLine line) makerOf;
+  /// What tells an item from others of its name on the shelf. Stands in its row while it is
+  /// packed.
+  final String Function(OrderLine line) kindOf;
 
   /// Whether to say which batch each pack is from. Nobody needs it before the first yes.
   final bool batches;
@@ -105,7 +111,7 @@ class _PackingListState extends State<PackingList> {
       child: _PackingRow(
         index: i,
         line: line,
-        maker: widget.makerOf(line),
+        kind: widget.kindOf(line),
         packed: packed,
         picture: widget.pictureOf(id),
         batches: widget.batches,
@@ -124,7 +130,7 @@ class _PackingRow extends StatefulWidget {
   const _PackingRow({
     required this.index,
     required this.line,
-    required this.maker,
+    required this.kind,
     required this.packed,
     required this.picture,
     required this.batches,
@@ -138,7 +144,7 @@ class _PackingRow extends StatefulWidget {
 
   final int index;
   final OrderLine line;
-  final String maker;
+  final String kind;
   final bool packed;
   final Key picture;
   final bool batches;
@@ -155,6 +161,9 @@ class _PackingRow extends StatefulWidget {
   final VoidCallback? onLongPress;
   final VoidCallback? onTakeOff;
 
+  /// How large the place for the tick is.
+  static const ringSize = 40.0;
+
   @override
   State<_PackingRow> createState() => _PackingRowState();
 }
@@ -165,125 +174,85 @@ class _PackingRowState extends State<_PackingRow> {
 
   @override
   Widget build(BuildContext context) {
-    final pal = context.pal, line = widget.line, maker = widget.maker;
+    final pal = context.pal, line = widget.line;
     final stays = widget.stays, packed = widget.packed, asked = widget.asked;
     final ticking = widget.onTap != null;
     final large = isLargeText(context);
     final still = Motion.reduced(context);
-    // Whether they are tablets or capsules can be seen, and is on the strip.
-    final pack = line.pack.replaceFirstMapped(
-      RegExp(r'^(Strip of \d+) (tablets|capsules)$'),
-      (found) => found[1]!,
-    );
-    final what = maker.isEmpty || pack.isEmpty
-        ? '$maker$pack'
-        : '$maker, ${pack[0].toLowerCase()}${pack.substring(1)}';
+    final what = ticking ? widget.kind : packOf(line);
 
-    final art = DecoratedBox(
-      decoration: BoxDecoration(shape: BoxShape.circle, color: pal.sunken),
-      child: SizedBox.square(
-        dimension: 60,
-        child: Center(
-          child: SizedBox.square(
-            key: widget.picture,
-            dimension: 52,
-            child: AnimatedOpacity(
-              // The pack that flies takes over at once, and hands back as it lands.
-              opacity: ticking && packed ? 0.16 : 1,
-              duration: ticking && packed || still
-                  ? Duration.zero
-                  : const Duration(milliseconds: 600),
-              curve: const Interval(0.86, 1),
-              child: MedicineArt.line(line, size: 52, onWell: true),
-            ),
-          ),
-        ),
-      ),
-    );
-    final name = WholeWords(
-      child: Text.rich(
-        TextSpan(
-          text: line.name,
-          children: [
-            if (widget.flagged)
-              WidgetSpan(
-                alignment: PlaceholderAlignment.middle,
-                child: Padding(
-                  padding: const EdgeInsets.only(left: 6),
-                  child: Icon(Icons.warning_amber_rounded, size: 18, color: pal.warn),
+    final art = SizedBox(
+      width: 68,
+      height: 68,
+      child: Stack(
+        clipBehavior: Clip.none,
+        children: [
+          DecoratedBox(
+            decoration: BoxDecoration(shape: BoxShape.circle, color: pal.sunken),
+            child: SizedBox.square(
+              dimension: 64,
+              child: Center(
+                child: SizedBox.square(
+                  key: widget.picture,
+                  dimension: 54,
+                  child: AnimatedOpacity(
+                    // The pack that flies takes over at once, and hands back as it lands.
+                    opacity: ticking && packed ? 0.16 : 1,
+                    duration: ticking && packed || still
+                        ? Duration.zero
+                        : const Duration(milliseconds: 600),
+                    curve: const Interval(0.86, 1),
+                    child: MedicineArt.line(line, size: 54, onWell: true),
+                  ),
                 ),
               ),
-          ],
-        ),
-        style: context.text.titleMedium,
+            ),
+          ),
+          Positioned(right: -4, bottom: -2, child: _HowMany(line.qty)),
+        ],
       ),
     );
     final small = context.text.bodySmall!;
-    final whatItIs = LayoutBuilder(
-      builder: (context, box) =>
-          WholeWords(child: Text(tied(context, what, small, box.maxWidth), style: small)),
-    );
-    final facts = [
-      Unfold(
-        alignment: Alignment.topLeft,
-        // There is no pack to compare it with.
-        child: !widget.batches || asked != null
-            ? null
-            : Padding(
-                padding: const EdgeInsets.only(top: 3),
-                child: Swap(
-                  alignment: Alignment.centerLeft,
-                  child: _Batches(line, compare: ticking),
-                ),
-              ),
-      ),
-      if (line.cold)
-        Padding(
-          padding: const EdgeInsets.only(top: 3),
-          child: Row(
-            spacing: 5,
-            children: [
-              Icon(Icons.ac_unit_rounded, size: 15, color: pal.primaryText),
-              Expanded(
-                child: Text(
-                  'From the fridge',
-                  style: context.text.bodySmall!.copyWith(
-                    color: pal.primaryText,
-                    fontWeight: FontWeight.w600,
+    final words = Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        WholeWords(
+          child: Text.rich(
+            TextSpan(
+              text: line.name,
+              children: [
+                if (widget.flagged)
+                  WidgetSpan(
+                    alignment: PlaceholderAlignment.middle,
+                    child: Padding(
+                      padding: const EdgeInsets.only(left: 6),
+                      child: Icon(Icons.warning_amber_rounded, size: 18, color: pal.warn),
+                    ),
                   ),
-                ),
-              ),
-            ],
+              ],
+            ),
+            style: context.text.titleMedium,
           ),
         ),
-      Unfold(
-        alignment: Alignment.topLeft,
-        child: asked == null
-            ? null
-            : Padding(
-                key: ValueKey(asked),
-                padding: const EdgeInsets.only(top: 3),
-                child: Text(
-                  asked,
-                  style: context.text.bodySmall!.copyWith(
-                    color: pal.primaryText,
-                    fontWeight: FontWeight.w700,
+        const SizedBox(height: 2),
+        LayoutBuilder(
+          builder: (context, box) => Text(tied(context, what, small, box.maxWidth), style: small),
+        ),
+        Unfold(alignment: Alignment.topLeft, child: _marks()),
+        Unfold(
+          alignment: Alignment.topLeft,
+          child: asked == null
+              ? null
+              : Padding(
+                  key: ValueKey(asked),
+                  padding: const EdgeInsets.only(top: 6),
+                  child: Text(
+                    asked,
+                    style: small.copyWith(color: pal.primaryText, fontWeight: FontWeight.w600),
                   ),
                 ),
-              ),
-      ),
-    ];
-    final amount = Text.rich(
-      TextSpan(
-        text: '${line.qty}',
-        children: [
-          TextSpan(
-            text: ' x',
-            style: numberStyle(15, weight: FontWeight.w600, color: pal.muted),
-          ),
-        ],
-      ),
-      style: numberStyle(24, color: line.qty > 1 ? pal.primaryText : pal.ink),
+        ),
+      ],
     );
     // The price gives its room to the ring, so that no line between them breaks anew.
     final inside = _Turn(
@@ -300,8 +269,8 @@ class _PackingRowState extends State<_PackingRow> {
                 child: Opacity(
                   opacity: (1 - 2 * t).clamp(0, 1),
                   child: Padding(
-                    padding: const EdgeInsets.only(left: 10),
-                    child: Text('${line.total}', style: context.text.titleSmall),
+                    padding: const EdgeInsets.only(left: Gap.m),
+                    child: Text('${line.total}', style: numberStyle(16, color: pal.ink)),
                   ),
                 ),
               );
@@ -314,79 +283,47 @@ class _PackingRowState extends State<_PackingRow> {
                 child: Transform.scale(
                   scale: t,
                   child: Padding(
-                    padding: const EdgeInsets.only(left: 10),
+                    padding: const EdgeInsets.only(left: Gap.m),
                     child: Swap(
                       child: line.hasRecalled || stays
                           ? const _Stop(key: ValueKey('stop'))
                           : asked != null
                           ? const _Asked(key: ValueKey('asked'))
-                          : TickRing(packed),
+                          : TickRing(packed, size: _PackingRow.ringSize),
                     ),
                   ),
                 ),
               );
         return Padding(
-          padding: const EdgeInsets.fromLTRB(12, 12, 14, 12),
+          padding: const EdgeInsets.all(Gap.l),
           child: large
               ? Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
+                  spacing: Gap.m,
                   children: [
-                    Row(
-                      children: [
-                        art,
-                        const SizedBox(width: 14),
-                        amount,
-                        const Spacer(),
-                        price,
-                        ring,
-                      ],
-                    ),
-                    const SizedBox(height: 10),
-                    name,
-                    whatItIs,
-                    ...facts,
+                    Row(children: [art, const Spacer(), price, ring]),
+                    words,
                   ],
                 )
               : Row(
                   children: [
                     art,
-                    const SizedBox(width: 12),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Row(
-                            children: [
-                              Expanded(child: name),
-                              const SizedBox(width: 10),
-                              amount,
-                            ],
-                          ),
-                          Row(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Expanded(child: whatItIs),
-                              price,
-                            ],
-                          ),
-                          ...facts,
-                        ],
-                      ),
-                    ),
+                    const SizedBox(width: Gap.l),
+                    Expanded(child: words),
+                    price,
                     ring,
                   ],
                 ),
         );
       },
     );
-    final words = [
+    final spoken = [
       '${line.qty} x ${line.name}',
-      what,
+      if (what.isNotEmpty) what,
       ?asked,
       if (widget.batches && asked == null)
-        for (final b in line.batches)
-          b.recalled ? 'Batch ${b.batchNo} is recalled' : 'Batch ${_Batches.words(b, line)}',
-      if (line.cold) 'From the fridge',
+        for (final b in line.batches) _BatchMark.wordsOf(b, line),
+      if (line.cold) _cold,
       if (widget.flagged) 'See the warning above',
       if (stays)
         _counterOnly
@@ -399,10 +336,10 @@ class _PackingRowState extends State<_PackingRow> {
       return Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Semantics(container: true, label: words, excludeSemantics: true, child: inside),
+          Semantics(container: true, label: spoken, excludeSemantics: true, child: inside),
           Padding(
             // Below the words, not below the picture.
-            padding: EdgeInsets.fromLTRB(large ? 12 : 84, 0, 14, 10),
+            padding: EdgeInsets.fromLTRB(large ? Gap.l : 100, 0, Gap.l, Gap.l),
             child: _StaysHere(onTakeOff: widget.onTakeOff),
           ),
         ],
@@ -418,13 +355,66 @@ class _PackingRowState extends State<_PackingRow> {
                 depth: 0.985,
                 haptic: false,
                 selected: packed,
-                label: words,
+                label: spoken,
                 hint: widget.onLongPress == null ? null : 'Hold if it is not available',
                 child: inside,
               ),
             ),
           )
-        : Semantics(container: true, label: words, excludeSemantics: true, child: inside);
+        : Semantics(container: true, label: spoken, excludeSemantics: true, child: inside);
+  }
+
+  /// Which batch it is from, and whether it is kept in the fridge.
+  Widget? _marks() {
+    final line = widget.line;
+    // There is no pack to compare it with while the customer thinks about another one.
+    final batches = widget.batches && widget.asked == null ? line.batches : const <BatchUse>[];
+    if (batches.isEmpty && !line.cold) return null;
+    return Padding(
+      key: ValueKey([for (final b in batches) (b.batchNo, b.recalled)].join()),
+      padding: const EdgeInsets.only(top: Gap.s),
+      child: Wrap(
+        spacing: Gap.s,
+        runSpacing: 6,
+        children: [
+          for (final b in batches) _BatchMark(b, line),
+          if (line.cold) const Tag(_cold, icon: Icons.ac_unit_rounded),
+        ],
+      ),
+    );
+  }
+}
+
+const _cold = 'Keep cold', _counterOnly = 'Counter sale only';
+
+/// How many packs of an item, on the corner of its picture. More than one stands out, because
+/// that is what is easily overlooked.
+class _HowMany extends StatelessWidget {
+  const _HowMany(this.many);
+
+  final int many;
+
+  @override
+  Widget build(BuildContext context) {
+    final pal = context.pal, isMore = many > 1;
+    return MediaQuery.withClampedTextScaling(
+      maxScaleFactor: 1.2,
+      child: DecoratedBox(
+        decoration: ShapeDecoration(
+          color: isMore ? pal.primary : pal.surface,
+          shape: StadiumBorder(
+            side: BorderSide(color: isMore ? pal.surface : pal.line, width: 2),
+          ),
+        ),
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(9, 4, 9, 4),
+          child: Text(
+            '${many}x',
+            style: numberStyle(14, color: isMore ? pal.onPrimary : pal.ink).copyWith(height: 1.1),
+          ),
+        ),
+      ),
+    );
   }
 }
 
@@ -448,50 +438,50 @@ class _Turn extends StatelessWidget {
   }
 }
 
-/// Which batch to take and until when it is good: the two things to compare with the pack in
-/// one's hand.
-class _Batches extends StatelessWidget {
-  _Batches(this.line, {required this.compare})
-    : super(key: ValueKey([for (final b in line.batches) (b.batchNo, b.recalled)].join()));
+/// Which batch to take, to compare it with the pack in one's hand.
+class _BatchMark extends StatelessWidget {
+  const _BatchMark(this.batch, this.line);
 
+  final BatchUse batch;
   final OrderLine line;
 
-  /// Whether a pack is being compared right now. Before and after, the line stays quiet.
-  final bool compare;
-
-  /// "KVP8399, Mar 2027", and how many to take of it when there are several.
-  static String words(BatchUse b, OrderLine line) =>
-      '${line.batches.length == 1 ? '' : '${b.qty} from '}${b.batchNo}, ${monthLabel(b.expiry)}';
+  /// "Batch KVP8399", and how many to take of it when there are several.
+  static String wordsOf(BatchUse b, OrderLine line) => b.recalled
+      ? 'Batch ${b.batchNo} is recalled'
+      : '${line.batches.length == 1 ? 'Batch' : '${b.qty} from batch'} ${b.batchNo}';
 
   @override
   Widget build(BuildContext context) {
-    final pal = context.pal;
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        for (final b in line.batches)
-          AnimatedDefaultTextStyle(
-            duration: Motion.quick,
-            style: compare || b.recalled
-                ? context.text.bodySmall!.copyWith(
-                    fontSize: 15,
-                    fontWeight: FontWeight.w700,
-                    color: b.recalled ? pal.bad : pal.ink,
-                  )
-                : context.text.bodySmall!,
-            child: Text(
-              b.recalled
-                  ? '${b.batchNo} is recalled'
-                  // The month stays with its year.
-                  : words(b, line).replaceFirst(RegExp(r' (?=\d{4}$)'), '\u00A0'),
-            ),
+    final pal = context.pal, isOut = batch.recalled;
+    return DecoratedBox(
+      decoration: ShapeDecoration(
+        color: isOut ? pal.badSoft : pal.sunken,
+        shape: const StadiumBorder(),
+      ),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 5),
+        // A number that is broken in two cannot be compared.
+        child: FittedBox(
+          fit: BoxFit.scaleDown,
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            spacing: 5,
+            children: [
+              if (isOut) Icon(Icons.front_hand_rounded, size: 14, color: pal.bad),
+              Text(
+                '${line.batches.length == 1 ? '' : '${batch.qty}x '}${batch.batchNo}',
+                style: context.text.titleSmall!.copyWith(
+                  color: isOut ? pal.bad : pal.ink,
+                  height: 1.2,
+                ),
+              ),
+            ],
           ),
-      ],
+        ),
+      ),
     );
   }
 }
-
-const _counterOnly = 'Only handed over in the shop';
 
 /// Why an item cannot go with a rider, and the way out.
 class _StaysHere extends StatelessWidget {
@@ -504,20 +494,14 @@ class _StaysHere extends StatelessWidget {
     alignment: WrapAlignment.spaceBetween,
     crossAxisAlignment: WrapCrossAlignment.center,
     spacing: Gap.m,
-    runSpacing: Gap.xs,
+    runSpacing: Gap.s,
     children: [
-      ExcludeSemantics(
-        child: Text(
-          _counterOnly,
-          style: context.text.bodySmall!.copyWith(
-            color: context.pal.bad,
-            fontWeight: FontWeight.w700,
-          ),
-        ),
+      const ExcludeSemantics(
+        child: Tag(_counterOnly, icon: Icons.storefront_rounded, tone: Tone.bad),
       ),
       if (onTakeOff != null)
         CapsuleButton(
-          label: 'Take off',
+          label: 'Remove',
           small: true,
           expand: false,
           tone: ButtonTone.danger,
@@ -533,7 +517,7 @@ class _Asked extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => SizedBox.square(
-    dimension: 36,
+    dimension: _PackingRow.ringSize,
     child: DecoratedBox(
       decoration: BoxDecoration(shape: BoxShape.circle, color: context.pal.soft),
       child: Icon(Icons.more_horiz_rounded, size: 24, color: context.pal.onSoft),
@@ -547,7 +531,7 @@ class _Stop extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => SizedBox.square(
-    dimension: 36,
-    child: Icon(Icons.front_hand_rounded, size: 24, color: context.pal.bad),
+    dimension: _PackingRow.ringSize,
+    child: Icon(Icons.front_hand_rounded, size: 26, color: context.pal.bad),
   );
 }

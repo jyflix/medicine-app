@@ -7,8 +7,10 @@ import 'package:pharmacy_core/pharmacy_core.dart';
 import '../../../core/format.dart';
 import '../../../core/kit.dart';
 import '../../../core/state/reads.dart';
+import '../../common/layout.dart';
 import '../../staff/large_text.dart';
 import '../../staff/minute_builder.dart';
+import '../../staff/order_facts.dart' show paymentWords;
 import '../../staff/order_steps.dart';
 import 'wait_ring.dart';
 
@@ -139,35 +141,47 @@ class _BagDelegate extends SliverPersistentHeaderDelegate {
   bool shouldRebuild(_BagDelegate old) => true;
 }
 
-/// A new order: how long the customer has been waiting for a yes.
+/// A new order: how long the customer has been waiting for a yes, what it comes to and how it is
+/// paid.
 class WaitingPanel extends StatelessWidget {
   const WaitingPanel(this.order, {super.key});
 
   final Order order;
 
   @override
-  Widget build(BuildContext context) => Panel(
-    child: Row(
-      children: [
-        WaitRing(since: order.createdAt, size: 88),
-        const SizedBox(width: 18),
-        Expanded(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text('${customerOf(order)} is waiting', style: context.text.titleLarge),
-              const SizedBox(height: 4),
-              Text(
-                'Ordered at ${clockLabel(order.createdAt)}, ${packs(order.units)} for '
-                '${order.bill.total}',
-                style: context.text.bodySmall,
-              ),
-            ],
+  Widget build(BuildContext context) {
+    final pal = context.pal, large = isLargeText(context);
+    final amount = Text('${order.bill.total}', style: numberStyle(25, color: pal.onPrimary));
+    return Panel(
+      color: pal.primary,
+      padding: const EdgeInsets.all(16),
+      child: Row(
+        children: [
+          WaitRing(since: order.createdAt, size: 62, onDisc: true),
+          const SizedBox(width: 16),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  'New order',
+                  style: context.text.titleLarge!.copyWith(color: pal.onPrimary),
+                ),
+                Text(
+                  paymentWords(order),
+                  style: context.text.bodySmall!.copyWith(
+                    color: pal.onPrimary.withValues(alpha: 0.82),
+                  ),
+                ),
+                if (large) amount,
+              ],
+            ),
           ),
-        ),
-      ],
-    ),
-  );
+          if (!large) ...[const SizedBox(width: Gap.m), amount],
+        ],
+      ),
+    );
+  }
 }
 
 /// The code the rider asks for, under a bag that is ready to go.
@@ -184,14 +198,14 @@ class PickupPanel extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final rider = firstNameOf(order.rider?.name ?? '', unknown: 'the rider');
+    final name = order.rider?.name ?? '';
     return CodeBlister(
       code: order.pickupCode!,
       caption: used
-          ? '${rider[0].toUpperCase()}${rider.substring(1)} has the bag'
+          ? '${firstNameOf(name, unknown: 'The rider')} picked up the order'
           : order.riderHereAt != null
-          ? '${rider[0].toUpperCase()}${rider.substring(1)} is here and asks for this code'
-          : 'Tell $rider this code at the counter',
+          ? 'Code for ${firstNameOf(name, unknown: 'the rider')}'
+          : 'Pickup code',
       startOpen: open,
       used: used,
     );
@@ -238,8 +252,8 @@ class RoadPanel extends ConsumerWidget {
   static String _arrival(Order order, DateTime now) =>
       switch (order.arrivesAt(now)?.difference(now)) {
         null => 'On the way',
-        final left when left.inSeconds < 45 => 'There any moment now',
-        final left => 'There in about ${spanLabel(left + const Duration(seconds: 30))}',
+        final left when left.inSeconds < 45 => 'Arriving now',
+        final left => 'Arriving in ${spanLabel(left + const Duration(seconds: 30))}',
       };
 }
 
@@ -253,7 +267,7 @@ class OverPanel extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final pal = context.pal, now = ref.watch(clockProvider)();
     final at = order.timeOf(order.status) ?? order.updatedAt;
-    final when = dayTimeLabel(at, now);
+    final when = dayTimeLabel(at, now), small = context.text.bodySmall!;
     final (icon, back, ink, title) = switch (order.status) {
       OrderStatus.delivered => (
         Icons.check_rounded,
@@ -261,7 +275,7 @@ class OverPanel extends ConsumerWidget {
         pal.good,
         order.status.labelFor(order, staff: true),
       ),
-      OrderStatus.returned => (Icons.keyboard_return_rounded, pal.badSoft, pal.bad, 'Brought back'),
+      OrderStatus.returned => (Icons.keyboard_return_rounded, pal.badSoft, pal.bad, 'Returned'),
       _ when order.isCounter => (Icons.undo_rounded, pal.badSoft, pal.bad, 'Sale undone'),
       _ => (Icons.close_rounded, pal.badSoft, pal.bad, 'Cancelled'),
     };
@@ -283,12 +297,15 @@ class OverPanel extends ConsumerWidget {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       WholeWords(child: Text(title, style: context.text.titleLarge)),
-                      Text(when, style: context.text.bodySmall),
+                      LayoutBuilder(
+                        builder: (context, box) =>
+                            Text(tied(context, when, small, box.maxWidth), style: small),
+                      ),
                       if (large) ?took,
                     ],
                   ),
                 ),
-                if (!large) ?took,
+                if (took != null && !large) ...[const SizedBox(width: Gap.m), took],
               ],
             ),
           ),
@@ -296,18 +313,19 @@ class OverPanel extends ConsumerWidget {
             const SizedBox(height: Gap.m),
             Text(order.cancelReason),
           ],
-          if (order.refunded.isPositive) ...[
+          // For an order it stands below, with the steps it took.
+          if (order.isCounter && order.refunded.isPositive) ...[
             const SizedBox(height: Gap.xs),
-            Text('${order.moneyBack}.', style: context.text.bodySmall),
+            Text(order.moneyBack, style: context.text.bodySmall),
           ],
           if (order.rating case final rating?) ...[
             const Padding(padding: EdgeInsets.symmetric(vertical: 14), child: Divider()),
             Row(
               children: [
                 Expanded(
-                  child: Text('${customerOf(order)} rated the shop', style: context.text.bodySmall),
+                  child: Text('Rating', style: context.text.titleSmall),
                 ),
-                StarRating(value: rating.shopStars.toDouble(), size: 18),
+                StarRating(value: rating.shopStars.toDouble(), size: 20),
               ],
             ),
             if (rating.comment.isNotEmpty) ...[const SizedBox(height: 6), Text(rating.comment)],

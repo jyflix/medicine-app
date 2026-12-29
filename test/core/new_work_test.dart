@@ -375,7 +375,8 @@ void main() {
       app.as(_ananya, 'addPrescription', {'patientName': 'Kavya', 'photos': photo});
       await app.settle(900);
       expect(app.bell.rings, 1);
-      await tester.tap(find.text('Prescription to check'));
+      expect(find.text('Kavya'), findsOneWidget);
+      await tester.tap(find.text('New prescription'));
       await app.settle();
       expect(app.path, startsWith(Paths.shopPrescription('')));
     });
@@ -488,15 +489,15 @@ void main() {
     testWidgets('rings when it goes on, and whenever somebody tries it', (tester) async {
       final app = await startApp(tester, role: Role.shopkeeper);
       await showRow(app);
-      await tester.tap(find.text('Try it'));
+      await tester.tap(find.text('Test sound'));
       await app.settle();
       expect(app.bell.rings, 1);
-      await tester.tap(find.text('Ring for new orders'));
+      await tester.tap(find.text('New order alerts'));
       await app.settle();
       expect(app.container.read(settingsProvider).ringForWork, isFalse);
-      expect(find.text('Try it'), findsNothing);
+      expect(find.text('Test sound'), findsNothing);
       expect(app.bell.rings, 1);
-      await tester.tap(find.text('Ring for new orders'));
+      await tester.tap(find.text('New order alerts'));
       await app.settle();
       expect(app.bell.rings, 2);
       expect(find.textContaining('Your phone is silent'), findsNothing);
@@ -512,8 +513,8 @@ void main() {
       );
       app.bell.heard = false;
       await showRow(app);
-      expect(find.text('Ring for new jobs'), findsOneWidget);
-      await tester.tap(find.text('Try it'));
+      expect(find.text('New order alerts'), findsOneWidget);
+      await tester.tap(find.text('Test sound'));
       await app.settle(700);
       expect(find.textContaining('Your phone is silent'), findsOneWidget);
     });

@@ -53,14 +53,14 @@ class RefundList extends StatelessWidget {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text('${r.sum} went back ${r.how.phrase}', style: context.text.titleMedium),
+                Text('${r.sum} refunded ${r.how.phrase}', style: context.text.titleMedium),
                 if (r.reason.isNotEmpty || what.isNotEmpty)
                   Text([if (r.reason.isNotEmpty) r.reason, if (what.isNotEmpty) what].join(': ')),
                 Text(
                   [
                     '${dayTimeLabel(r.at, now)}${r.byName.isEmpty ? '' : ', by ${r.byName}'}',
-                    if (r.restocked) 'Back on the shelf',
-                  ].join('. '),
+                    if (r.restocked) 'back in stock',
+                  ].join(', '),
                   style: context.text.bodySmall,
                 ),
               ],

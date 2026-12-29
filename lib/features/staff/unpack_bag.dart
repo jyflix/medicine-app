@@ -2,7 +2,6 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:pharmacy_core/pharmacy_core.dart';
 
-import '../../core/format.dart';
 import '../../core/kit.dart';
 import '../../core/state/reads.dart';
 import 'large_text.dart';
@@ -18,21 +17,20 @@ final comingBackProvider = Provider<List<Order>>(
   ]..sort((a, b) => a.updatedAt.compareTo(b.updatedAt)),
 );
 
-/// Who has the bag of [order], such as "Kiran is bringing it back".
+/// Who has the bag of [order], such as "Kiran is returning it".
 String bringsBackWords(Order order) =>
-    '${firstNameOf(order.rider?.name ?? '', unknown: 'The rider')} is bringing it back';
+    '${firstNameOf(order.rider?.name ?? '', unknown: 'The rider')} is returning it';
 
 /// A delivery that failed: who brings the bag back and why, and the way to unpack it. It stands
 /// there for as long as [Order.comingBack].
-class BagComesBack extends ConsumerWidget {
+class BagComesBack extends StatelessWidget {
   const BagComesBack(this.order, {super.key});
 
   final Order order;
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final rider = order.rider, now = ref.watch(clockProvider)();
-    final since = dayTimeLabel(order.timeOf(order.status) ?? order.updatedAt, now);
+  Widget build(BuildContext context) {
+    final rider = order.rider;
     return Panel(
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -52,20 +50,17 @@ class BagComesBack extends ConsumerWidget {
                       WholeWords(
                         child: Text(bringsBackWords(order), style: context.text.titleLarge),
                       ),
-                      Text('Since ${midSentence(since)}', style: context.text.bodySmall),
+                      if (order.cancelReason.isNotEmpty)
+                        Text(order.cancelReason, style: context.text.bodySmall),
                     ],
                   ),
                 ),
               ],
             ),
           ),
-          if (order.cancelReason.isNotEmpty) ...[
-            const SizedBox(height: Gap.m),
-            Text(order.cancelReason),
-          ],
           const SizedBox(height: Gap.l),
           CapsuleButton(
-            label: 'Unpack the bag',
+            label: 'Unpack bag',
             icon: Icons.shopping_bag_outlined,
             celebrate: false,
             onPressed: () => unpackBag(context, order).ignore(),
@@ -79,7 +74,7 @@ class BagComesBack extends ConsumerWidget {
 /// Goes through the bag of [order], pack by pack: what is still good goes back on the shelf, the
 /// rest is thrown away.
 Future<void> unpackBag(BuildContext context, Order order) =>
-    showAppSheet<void>(context, title: 'Unpack the bag', builder: (_) => _Unpack(order));
+    showAppSheet<void>(context, title: 'Unpack bag', builder: (_) => _Unpack(order));
 
 class _Unpack extends ConsumerStatefulWidget {
   const _Unpack(this.order);
@@ -116,10 +111,10 @@ class _UnpackState extends ConsumerState<_Unpack> {
     Toast.show(
       context,
       gone == 0
-          ? '${widget.order.number} is back on the shelf'
+          ? 'Back in stock'
           : back == 0
-          ? '${widget.order.number} is thrown away'
-          : '${count(back, 'item')} back on the shelf, $gone thrown away',
+          ? 'Discarded'
+          : '$back back in stock, $gone discarded',
       tone: Tone.good,
     );
   }
@@ -130,9 +125,7 @@ class _UnpackState extends ConsumerState<_Unpack> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Text(
-          '${order.number} for ${customerOf(order)}. Look at every pack before it is sold again.',
-        ),
+        const Text('Check every pack before it goes back in stock.'),
         const SizedBox(height: Gap.m),
         UnpackScene(lines: order.lines, waste: {..._waste}, isAway: _isAway, onAway: _close),
         const SizedBox(height: Gap.m),
@@ -148,7 +141,7 @@ class _UnpackState extends ConsumerState<_Unpack> {
           ],
         ),
         const SizedBox(height: Gap.xl),
-        CapsuleButton(label: 'Put it away', onPressed: _isAway ? null : _putAway),
+        CapsuleButton(label: 'Done', onPressed: _isAway ? null : _putAway),
       ],
     );
   }
@@ -171,17 +164,16 @@ class _Item extends StatelessWidget {
     // Long names need the whole width in large letters and on a small phone.
     final below = large || MediaQuery.sizeOf(context).width < 360;
     final name = line.qty == 1 ? line.name : '${line.qty} x ${line.name}';
-    final why = line.cold ? 'it was out of the fridge' : 'it is out of date';
     final where = [
-      waste ? 'Throw away' : 'Back on the shelf',
-      if (spoilt) waste ? why : 'although $why',
+      waste ? 'Discard' : 'Back in stock',
+      if (spoilt) line.cold ? 'was out of the fridge' : 'expired',
     ].join(', ');
     return Pressable(
       onTap: onTap,
       depth: 0.985,
       haptic: false,
       label: '$name, $where',
-      hint: waste ? 'Puts it back on the shelf instead' : 'Throws it away instead',
+      hint: waste ? 'Puts it back in stock instead' : 'Discards it instead',
       child: Padding(
         padding: const EdgeInsets.fromLTRB(16, 11, 14, 11),
         child: Row(

@@ -155,7 +155,7 @@ class CautionList extends StatelessWidget {
         if (cautions.isEmpty && known.isNotEmpty)
           NoticePanel(
             icon: Icons.health_and_safety_outlined,
-            title: 'Allergies in this family',
+            title: 'Known allergies',
             text: known,
             tone: Tone.plain,
           ),

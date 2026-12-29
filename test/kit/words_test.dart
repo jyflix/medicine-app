@@ -56,6 +56,15 @@ void main() {
       expect(tornWords(tester, find.text(name)), isEmpty);
     });
 
+    testWidgets('get a little smaller rather than leaving one alone below', (tester) async {
+      await shrunk(tester, 340);
+      final line = tester.renderObject<RenderBox>(find.text(name)).getMaxIntrinsicWidth(9999);
+      expect(await shrunk(tester, line * 0.92), moreOrLessEquals(0.92, epsilon: 0.01));
+      expect(tester.getSize(find.byType(WholeWords)).height, lessThan(26), reason: 'one line');
+      expect(await shrunk(tester, line * 0.8), 1);
+      expect(tester.getSize(find.byType(WholeWords)).height, 52, reason: 'two lines');
+    });
+
     testWidgets('get smaller together where the longest has too little room', (tester) async {
       await shrunk(tester, 340);
       final word = tester.renderObject<RenderBox>(find.text(name)).getMinIntrinsicWidth(9999);

@@ -8,7 +8,7 @@ import '../../core/state/reads.dart';
 /// Puts money of the pharmacy into a customer's wallet, for example to make up for a mistake.
 Future<void> showCredit(BuildContext context, AppUser customer) => showAppSheet<void>(
   context,
-  title: "Credit ${customer.firstName}'s wallet",
+  title: 'Wallet credit',
   builder: (context) => _Credit(customer),
 );
 
@@ -55,7 +55,11 @@ class _CreditState extends ConsumerState<_Credit> {
       rethrow;
     }
     if (!mounted) return;
-    Toast.show(context, "$amount is in ${widget.customer.firstName}'s wallet", tone: Tone.good);
+    Toast.show(
+      context,
+      "$amount added to ${widget.customer.firstName}'s wallet",
+      tone: Tone.good,
+    );
     popIfOnTop(context);
   }
 
@@ -75,7 +79,7 @@ class _CreditState extends ConsumerState<_Credit> {
               children: [
                 Expanded(
                   child: Text(
-                    'The wallet will hold',
+                    'New balance',
                     style: context.text.bodyMedium!.copyWith(color: pal.muted),
                   ),
                 ),
@@ -94,9 +98,9 @@ class _CreditState extends ConsumerState<_Credit> {
             value: _amount,
             helper: 'Up to $_most at once',
             validator: (typed) => typed == null || !typed.isPositive
-                ? 'How much should go in?'
+                ? 'Enter an amount'
                 : typed > _most
-                ? 'No more than $_most at once.'
+                ? 'Up to $_most at once'
                 : null,
             onChanged: (typed) => setState(() => _amount = typed),
           ),
@@ -112,11 +116,11 @@ class _CreditState extends ConsumerState<_Credit> {
           const SizedBox(height: Gap.xl),
           AppField(
             label: 'Reason',
-            hint: '$who reads this in a message',
+            hint: '$who will see this',
             controller: _reason,
             maxLength: 120,
             capitalization: TextCapitalization.sentences,
-            validator: (typed) => (typed ?? '').trim().isEmpty ? 'Please give a reason.' : null,
+            validator: (typed) => (typed ?? '').trim().isEmpty ? 'Enter a reason' : null,
             // Lights up the shortcut that says the same.
             onChanged: (_) => setState(() {}),
           ),
@@ -128,7 +132,7 @@ class _CreditState extends ConsumerState<_Credit> {
           ),
           const SizedBox(height: Gap.xl),
           CapsuleButton(
-            label: amount.isPositive ? 'Credit $amount' : 'Credit wallet',
+            label: amount.isPositive ? 'Add $amount' : 'Add credit',
             onPressed: () => checkForm(_form) ? _send(balance) : null,
           ),
         ],

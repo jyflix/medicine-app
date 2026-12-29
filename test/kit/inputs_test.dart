@@ -960,6 +960,24 @@ void main() {
       expect(find.text('1'), findsWidgets);
     });
 
+    testWidgets('are all to be seen on a small phone, also with the largest letters', (
+      tester,
+    ) async {
+      for (final text in [0.92, 1.0, 1.3]) {
+        usePhone(tester, size: const Size(360, 600));
+        await tester.pumpWidget(host(tabs(3, []), text: text));
+        await tester.pump();
+        final bar = tester.getRect(find.byType(CapsuleTabs<int>));
+        var left = bar.left;
+        for (final stage in stages) {
+          final words = tester.getRect(find.text(stage.label).first);
+          expect(words.left, greaterThan(left), reason: '${stage.label} at $text');
+          expect(words.right, lessThan(bar.right), reason: '${stage.label} at $text');
+          left = words.right;
+        }
+      }
+    });
+
     testWidgets('bring the current one into view when they do not fit', (tester) async {
       usePhone(tester, size: const Size(340, 600));
       await tester.pumpWidget(host(tabs(3, []), text: 2));

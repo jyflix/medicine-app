@@ -21,3 +21,11 @@ Set<String> tornWords(WidgetTester tester, Finder where) => {
           1)
         word[0]!,
 };
+
+/// Words inside [where] that end in "…" because they have too little room.
+Set<String> cutWords(WidgetTester tester, Finder where) => {
+  for (final text in tester.renderObjectList<RenderParagraph>(
+    find.descendant(of: where, matching: find.byType(RichText)),
+  ))
+    if (text.didExceedMaxLines) text.text.toPlainText(),
+};

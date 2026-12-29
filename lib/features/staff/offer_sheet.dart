@@ -19,7 +19,7 @@ import 'order_steps.dart';
 Future<bool> offerAnother(BuildContext context, Order order, OrderLine line) async =>
     await showAppSheet<bool>(
       context,
-      title: 'Instead of ${line.name}',
+      title: 'Offer replacement',
       builder: (context) => _Offer(orderId: order.id, productId: line.productId),
     ) ??
     false;
@@ -43,8 +43,8 @@ class OfferAnother extends ConsumerWidget {
   /// Why nothing can be offered for [line], whatever it is. Null when something can.
   static String? never(WidgetRef ref, Order order, OrderLine line) {
     if (order.offer case final open? when open.productId != line.productId) {
-      return '${customerOf(order)} has not answered yet about '
-          '${order.lineOf(open.productId)?.name ?? 'another item'}. One question at a time.';
+      return 'Waiting for ${customerOf(order)} to answer about '
+          '${order.lineOf(open.productId)?.name ?? 'another item'}';
     }
     final wanted = ref.row(Col.products, line.productId);
     if (wanted == null || order.hasAccount && !line.needsRx) return null;
@@ -60,7 +60,7 @@ class OfferAnother extends ConsumerWidget {
       padding: const EdgeInsets.only(top: Gap.s),
       child: switch (never(ref, order, line)) {
         null => CapsuleButton(
-          label: 'Offer another one',
+          label: 'Offer replacement',
           tone: tone,
           celebrate: false,
           onPressed: () async {
@@ -98,7 +98,7 @@ class _OfferState extends ConsumerState<_Offer> {
   });
 
   Future<void> _find() async {
-    final found = await pickProduct(context, title: 'Find another one');
+    final found = await pickProduct(context, title: 'Search products');
     if (found == null || !mounted) return;
     _found = found.id;
     _choose(found.id);
@@ -111,31 +111,28 @@ class _OfferState extends ConsumerState<_Offer> {
     popIfOnTop(context, true);
     Toast.show(
       context,
-      '${customerOf(order)} has ${offerOpenFor.inMinutes} minutes to answer',
+      'Sent. ${customerOf(order)} has ${offerOpenFor.inMinutes} minutes to answer.',
       tone: Tone.good,
     );
   }
-
-  /// "₹43 for 2", so that all of them can be compared.
-  static String _price(Product p, int qty) => '${p.price * qty}${qty > 1 ? ' for $qty' : ''}';
 
   @override
   Widget build(BuildContext context) {
     final order = ref.watch(orderNowProvider(widget.orderId));
     final line = order?.lineOf(widget.productId);
     if (order == null || line == null || order.status != OrderStatus.accepted) {
-      return const MovedOn('There is nothing to choose for this item any more.');
+      return const MovedOn('This item no longer needs a replacement.');
     }
     final shop = ref.watch(shopProvider), now = ref.watch(clockProvider)();
     final find = ref.watch(findProductProvider), wanted = find(line.productId);
-    final who = customerOf(order), large = isLargeText(context);
+    final who = customerOf(order);
     final beside = <PricedItem>[
       for (final l in order.lines)
         if (l.productId != line.productId)
           if (find(l.productId) case final product?) (product: product, qty: l.qty),
     ];
     String? problemOf(Product p, int qty) => p.stockOn(now) < 1
-        ? '${p.name} is sold out too. Choose another one.'
+        ? '${p.name} is out of stock too'
         : offerProblem(order, line, p, qty, shop: shop);
 
     // The same medicine from other makers, those that can be offered first and then by price.
@@ -174,28 +171,24 @@ class _OfferState extends ConsumerState<_Offer> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        if (twins.isEmpty)
-          Padding(
-            padding: const EdgeInsets.only(bottom: Gap.m),
-            child: Text(
-              'The same medicine from another maker is not on the shelf.',
-              style: context.text.bodySmall,
-            ),
+        Padding(
+          padding: const EdgeInsets.only(bottom: Gap.m),
+          child: Text(
+            twins.isEmpty ? 'No other brand of ${line.name} in stock' : 'For ${line.name}',
+            style: context.text.bodySmall,
           ),
+        ),
         PanelGroup(
           children: [
             for (final p in choices)
-              PanelRow(
+              _Choice(
+                p,
                 key: ValueKey(p.id),
-                leading: large ? null : MedicineArt.product(p, size: 48),
-                title: p.name,
-                subtitle: [
-                  [p.maker, p.pack].where((s) => s.isNotEmpty).join(', '),
-                  _price(p, p == other ? qty : line.qty),
-                ].join('\n'),
-                trailing: QuantityStepper(
+                line: line,
+                qty: p == other ? qty : line.qty,
+                stepper: QuantityStepper(
                   small: true,
-                  name: p.name,
+                  name: nameBeside(p, line),
                   addLabel: 'Offer',
                   value: p == other ? qty : 0,
                   max: most(p),
@@ -214,7 +207,7 @@ class _OfferState extends ConsumerState<_Offer> {
             PanelRow(
               key: const ValueKey('find'),
               icon: Icons.search_rounded,
-              title: choices.isEmpty ? 'Find it on the shelf' : 'Something else',
+              title: 'Search products',
               onTap: () => _find().ignore(),
             ),
           ],
@@ -235,7 +228,7 @@ class _OfferState extends ConsumerState<_Offer> {
                   padding: const EdgeInsets.only(top: Gap.m),
                   child: NoticePanel(
                     icon: Icons.info_outline_rounded,
-                    title: 'Not this one',
+                    title: 'Cannot be offered',
                     text: problem,
                   ),
                 )
@@ -248,10 +241,10 @@ class _OfferState extends ConsumerState<_Offer> {
                     order: order,
                     after: (bill: change.bill, back: change.back, points: change.points),
                     title: change.more.isZero
-                        ? 'It costs $who the same'
+                        ? 'Same price'
                         : change.more.isNegative
-                        ? '${-change.more} less for $who'
-                        : '${change.more} more for $who',
+                        ? '${-change.more} less'
+                        : '${change.more} more',
                   ),
                 ),
         ),
@@ -263,5 +256,62 @@ class _OfferState extends ConsumerState<_Offer> {
         ),
       ],
     );
+  }
+}
+
+/// Something that can be offered in place of [line], and what [qty] packs of it cost.
+class _Choice extends StatelessWidget {
+  const _Choice(
+    this.product, {
+    super.key,
+    required this.line,
+    required this.qty,
+    required this.stepper,
+    required this.onTap,
+  });
+
+  final Product product;
+  final OrderLine line;
+  final int qty;
+  final Widget stepper;
+  final VoidCallback? onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final title = brandBeside(product, line), maker = product.maker;
+    final more = [
+      if (title != maker) maker,
+      // One price is not like the other if there is not as much in it.
+      if (product.pack != line.pack) product.pack,
+    ].where((words) => words.isNotEmpty).join(', ');
+    final row = Padding(
+      padding: const EdgeInsets.fromLTRB(16, Gap.m, 12, Gap.m),
+      child: Row(
+        children: [
+          if (!isLargeText(context)) ...[
+            MedicineArt.product(product, size: 48),
+            const SizedBox(width: 14),
+          ],
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              spacing: 2,
+              children: [
+                WholeWords(child: Text(title, style: context.text.titleMedium)),
+                if (more.isNotEmpty) Text(more, style: context.text.bodySmall),
+                Text(
+                  // So that all of them can be compared.
+                  '${product.price * qty}${qty > 1 ? ' for $qty' : ''}',
+                  style: numberStyle(15, weight: FontWeight.w600, color: context.pal.ink),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(width: Gap.m),
+          stepper,
+        ],
+      ),
+    );
+    return onTap == null ? row : Pressable(onTap: onTap, depth: 0.985, child: row);
   }
 }
