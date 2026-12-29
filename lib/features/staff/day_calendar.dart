@@ -73,9 +73,14 @@ class _DayCalendarState extends ConsumerState<_DayCalendar> {
           ),
         ),
         const SizedBox(height: Gap.l),
-        Row(
+        // With large letters the button moves below the scale.
+        Wrap(
+          alignment: WrapAlignment.spaceBetween,
+          crossAxisAlignment: WrapCrossAlignment.center,
+          spacing: Gap.m,
+          runSpacing: Gap.m,
           children: [
-            const Expanded(child: _Scale()),
+            const _Scale(),
             CapsuleButton(
               label: 'Today',
               tone: ButtonTone.soft,
@@ -178,16 +183,22 @@ class _SalesMonthState extends State<SalesMonth> with SingleTickerProviderStateM
     return Column(
       children: [
         ExcludeSemantics(
-          child: Row(
-            children: [
-              for (var weekday = 1; weekday <= 7; weekday++)
-                Expanded(
-                  child: FittedBox(
-                    fit: BoxFit.scaleDown,
-                    child: Text(weekdayShort(weekday), style: context.text.bodySmall),
+          child: MediaQuery.withClampedTextScaling(
+            maxScaleFactor: 1.3,
+            child: Row(
+              children: [
+                for (var weekday = 1; weekday <= 7; weekday++)
+                  Expanded(
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 3),
+                      child: FittedBox(
+                        fit: BoxFit.scaleDown,
+                        child: Text(weekdayShort(weekday), style: context.text.bodySmall),
+                      ),
+                    ),
                   ),
-                ),
-            ],
+              ],
+            ),
           ),
         ),
         const SizedBox(height: Gap.xs),
@@ -327,20 +338,23 @@ class _Scale extends StatelessWidget {
   Widget build(BuildContext context) {
     final words = context.text.bodySmall;
     return MergeSemantics(
-      child: Row(
-        spacing: 5,
-        children: [
-          Text('Low', style: words),
-          for (final tint in _tints)
-            DecoratedBox(
-              decoration: ShapeDecoration(
-                shape: const CircleBorder(),
-                color: context.pal.heat(tint),
+      child: FittedBox(
+        fit: BoxFit.scaleDown,
+        child: Row(
+          spacing: 5,
+          children: [
+            Text('Low', style: words),
+            for (final tint in _tints)
+              DecoratedBox(
+                decoration: ShapeDecoration(
+                  shape: const CircleBorder(),
+                  color: context.pal.heat(tint),
+                ),
+                child: const SizedBox.square(dimension: 14),
               ),
-              child: const SizedBox.square(dimension: 14),
-            ),
-          Text('High sales', style: words),
-        ],
+            Text('High sales', style: words),
+          ],
+        ),
       ),
     );
   }
