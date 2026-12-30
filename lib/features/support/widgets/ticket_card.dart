@@ -8,6 +8,7 @@ import '../../../core/kit.dart';
 import '../../../core/state/reads.dart';
 import '../../staff/desk_views.dart';
 import '../../staff/minute_builder.dart';
+import '../../staff/one_line.dart';
 import '../chats.dart';
 import '../tickets.dart';
 import 'swipe_card.dart';
@@ -152,14 +153,7 @@ class _Words extends StatelessWidget {
           child: Row(
             spacing: Gap.s,
             children: [
-              Expanded(
-                child: Text(
-                  name,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: context.text.titleMedium,
-                ),
-              ),
+              Expanded(child: OneLine(name, style: context.text.titleMedium!)),
               if (roomy) time,
             ],
           ),
