@@ -279,8 +279,9 @@ strictly controlled ones (Schedule H1 and X) are never delivered.
 For the location, Google asks for a film of
 [at most 30 seconds](https://support.google.com/googleplay/android-developer/answer/9799150), and Apple may ask for
 [one](https://developer.apple.com/distribute/app-review/) of what is hard to try. Film steps 3 and 5 of a ride at your
-own pharmacy, once with an Android phone and once with an iPhone: what the app says about the location, the question of
-the phone, the rider moving on the customer's map, and what stays on the screen while the rider uses another app.
+own pharmacy: what the app says about the location, the question of the phone, the rider moving on the customer's map,
+and what stays on the screen while the rider uses another app. Do it once with an Android phone and once with an iPhone,
+because Apple wants to see its own. Until you have that one, leave out the sentence with YOUR FILM.
 
 ## The questions about data
 
