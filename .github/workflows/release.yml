@@ -72,7 +72,7 @@ jobs:
           persist-credentials: false
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          pattern: '{android-*,server-*,film}'
+          pattern: '{android-app,server-*,film}'
           path: files
           merge-multiple: true
       - name: Sign the Android app
@@ -82,19 +82,11 @@ jobs:
           PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
         run: |
           app=files/Upchaar-android.apk
-          bundle=files/Upchaar-google-play.aab
           mv files/app-release.apk "$app"
-          mv files/app-release.aab "$bundle"
           if [ -z "$KEYSTORE" ]; then
             echo "::warning::There is no key for the Android app, so it keeps the test key. See docs/phones.md."
-            echo "::warning::There is no bundle for Google Play either, because it only takes one with a key of your own. See docs/stores.md."
             echo "key=--test-key" >> "$GITHUB_OUTPUT"
-            rm "$bundle"
             exit
-          fi
-          if unzip -Z1 "$bundle" 'META-INF/*.SF' 2> /dev/null; then
-            echo "::error::The bundle for Google Play has a signature already, and Google refuses it with two. See android/app/build.gradle.kts."
-            exit 1
           fi
           key=$RUNNER_TEMP/upchaar.jks
           # The key must not stay on the machine, also not when one of the lines below fails.
@@ -102,11 +94,7 @@ jobs:
           base64 --decode <<< "$KEYSTORE" > "$key"
           tools=$(find "$ANDROID_HOME/build-tools" -mindepth 1 -maxdepth 1 | sort -V | tail -n 1)
           "$tools/apksigner" sign --ks "$key" --ks-key-alias upchaar --ks-pass env:PASSWORD --v4-signing-enabled false "$app"
-          # apksigner does not take bundles. They are signed like any archive of Java, with the methods that
-          # Gradle uses, because what jarsigner takes by itself changes with the version of Java.
-          jarsigner -sigalg SHA256withRSA -digestalg SHA-256 -keystore "$key" -storepass:env PASSWORD "$bundle" upchaar
           "$tools/apksigner" verify --print-certs "$app"
-          keytool -printcert -jarfile "$bundle"
       - name: Write the checksums
         working-directory: files
         run: |

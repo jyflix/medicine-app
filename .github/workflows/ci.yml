@@ -105,6 +105,13 @@ jobs:
           cd "$RUNNER_TEMP/shop"
           PHARMACY_ADMIN_PHONE=9876543210 ./pharmacy-server &
           curl --fail --silent --show-error --retry 20 --retry-delay 1 --retry-connrefused http://127.0.0.1:8080/v1/hello
+          kill $!
+      # Names that end like this only exist on this machine, so Caddy makes their certificates by itself.
+      - name: Set up a server with one command, and update it
+        run: |
+          sudo bash server/install.sh --program "$PACKED" --name "Asha Medicals" --phone "98765 43210" shop.localhost try.localhost
+          sudo bash server/install.sh --program "$PACKED"
+          sudo /etc/cron.daily/pharmacy-review
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: server-${{ matrix.arch }}
@@ -153,31 +160,8 @@ jobs:
           path: build/app/outputs/flutter-apk/app-release.apk
           retention-days: 14
           if-no-files-found: error
-      # The same app for Google Play, which opens at one's own pharmacy. docs/stores.md says how to fill
-      # these variables of the repository. Each of them may be empty. Phones do not open such a file, so it
-      # is only built here, and the internal test of Google Play is the place to try it.
-      - name: Build the bundle for Google Play
-        env:
-          PHARMACY_SERVER: ${{ vars.PHARMACY_SERVER }}
-          PHARMACY_NAME: ${{ vars.PHARMACY_NAME }}
-          REVIEW_SERVER: ${{ vars.REVIEW_SERVER }}
-          PRIVACY_POLICY: ${{ vars.PRIVACY_POLICY }}
-          TERMS_OF_USE: ${{ vars.TERMS_OF_USE }}
-          SUPPORT_PAGE: ${{ vars.SUPPORT_PAGE }}
-        run: |
-          flutter build appbundle --release --dart-define=STORE=true \
-            --dart-define=PHARMACY_SERVER="$PHARMACY_SERVER" \
-            --dart-define=PHARMACY_NAME="$PHARMACY_NAME" \
-            --dart-define=REVIEW_SERVER="$REVIEW_SERVER" \
-            --dart-define=PRIVACY_POLICY="$PRIVACY_POLICY" \
-            --dart-define=TERMS_OF_USE="$TERMS_OF_USE" \
-            --dart-define=SUPPORT_PAGE="$SUPPORT_PAGE"
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: android-bundle
-          path: build/app/outputs/bundle/release/app-release.aab
-          retention-days: 14
-          if-no-files-found: error
+      # Only proves that the app for Google Play builds. The file itself comes from google-play.yml.
+      - run: bash tool/google_play.sh
 
   # Places an order in the real app on a real Android system. Without an address for the street map,
   # because its servers are run by volunteers and not there for tests.
@@ -229,12 +213,16 @@ jobs:
           retention-days: 14
           if-no-files-found: ignore
 
-  # Proves that the app for a real iPhone builds. It is not signed, so nobody can install it: that
-  # takes an Apple developer account.
+  # Proves that the app for a real iPhone builds, also with the newest Xcode, which is the one that the App
+  # Store offers. It is not signed, so nobody can install it: that takes an Apple developer account.
   ios:
-    name: iPhone app
-    runs-on: macos-latest
+    name: iPhone app on ${{ matrix.machine }}
+    runs-on: ${{ matrix.machine }}
     timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        machine: [macos-latest, xcode-27]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:

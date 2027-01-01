@@ -21,7 +21,6 @@ FILES = """\
 | File | For |
 | --- | --- |
 | `Upchaar-android.apk` | Android phones with Android 7 or later. Download it on the phone, open it, and allow your browser to install apps. |
-| `Upchaar-google-play.aab` | Only for whoever puts the app into Google Play. A phone cannot open it. [How that goes]({docs}/docs/stores.md) |
 | `upchaar-server-linux-x64.tar.gz` | The server of a pharmacy, for most Linux machines. [How to set it up]({docs}/server/README.md) |
 | `upchaar-server-linux-arm64.tar.gz` | The same for ARM, such as a Raspberry Pi with a 64-bit system. |
 | `Upchaar-film.mp4` | Anybody who wants to see it first: two minutes, without sound. |
@@ -71,8 +70,7 @@ def main() -> None:
     docs = f"https://github.com/jyflix/upchaar/blob/v{version}"
     files = FILES.format(docs=docs)
     if "--test-key" in options:
-        # Google Play refuses that key, so the release has no bundle then.
-        files = re.sub(r"^.*\.aab.*\n", "", files, flags=re.M) + TEST_KEY
+        files += TEST_KEY
     print(section(version))
     print()
     print(files.rstrip())

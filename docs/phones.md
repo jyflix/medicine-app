@@ -62,8 +62,8 @@ flutter build appbundle --release --dart-define=STORE=true
 ```
 
 This makes `build/app/outputs/bundle/release/app-release.aab`, which is what Google Play wants. Without a key of your
-own the file has no signature at all, and Google Play does not take it. A [release](development.md#make-a-release) has
-the finished file. [Into the stores](stores.md#google-play) says where it goes.
+own the file has no signature at all, and Google Play does not take it. GitHub builds and signs the finished file for you:
+[Into the stores](stores.md#google-play) says how, and where it goes.
 
 ## iPhone
 
@@ -77,7 +77,7 @@ the phone again after that:
 1. Open `ios/Runner.xcworkspace` in Xcode.
 2. Select Runner, then "Signing & Capabilities", and choose your team.
 3. Change the bundle identifier from `com.jyflix.pharmacy` to one of your own. Only one team in the world can
-   have each.
+   have each. Leave it as it is if this is the app that you send to the App Store, because both have to be the same.
 4. Connect the phone and call `flutter run --release`.
 
 **For other people** you need a paid Apple developer account. With it, take one more step in Xcode after the

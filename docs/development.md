@@ -151,7 +151,7 @@ the settings of the repository, under "Social preview".
 ## Make a release
 
 1. Raise `version` in `pubspec.yaml` and `appVersion` in `lib/core/brand.dart`. The number behind the `+` has to
-   go up each time as well, because app stores and phones compare it.
+   go up each time as well, because phones compare it. The files for the stores get a number of their own.
 2. In `CHANGELOG.md`, give what stands under "Not released yet" the number and the date, and add the link at the
    bottom.
 3. Before the very first release, run `bash tool/signing.sh` once. Without a key of your own, nobody can install
@@ -167,10 +167,12 @@ GitHub then runs all checks once more, builds the app and the server, and opens 
 [release](https://github.com/jyflix/upchaar/releases) with the files, their checksums and the text from
 `CHANGELOG.md`. A number that does not fit the one in `pubspec.yaml` stops it before anything is built.
 
-The Android app and the file for [Google Play](stores.md#google-play) get
-[your own signature](phones.md#your-own-key) if its key is among the secrets of the repository, `ANDROID_KEYSTORE` and
-`ANDROID_KEYSTORE_PASSWORD`. `bash tool/signing.sh` puts it there. Without it the app gets a test key, and the release
-says so. The file for Google Play is left out then, because Google refuses that key.
+The Android app gets [your own signature](phones.md#your-own-key) if its key is among the secrets of the repository,
+`ANDROID_KEYSTORE` and `ANDROID_KEYSTORE_PASSWORD`. `bash tool/signing.sh` puts it there. Without it the app gets a
+test key, and the release says so.
+
+The files for the [stores](stores.md) are no part of a release, because they open at the pharmacy of whoever makes
+them.
 
 You can check that a file really was built by GitHub from this code:
 

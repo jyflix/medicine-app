@@ -41,7 +41,8 @@ if ! version="$(xcodebuild -version 2> /dev/null)"; then
   fi
   stop "Xcode is missing. It is free, but big, so give it an hour." \
     "Get it from the App Store, open it once, choose iOS if it asks what you build for, and start this again:" \
-    "  https://apps.apple.com/app/xcode/id497799835"
+    "  https://apps.apple.com/app/xcode/id497799835" \
+    "The App Store does not offer it for this Mac? docs/stores.md says what to do then."
 fi
 
 # Apple refuses apps from an older one, and asks for a newer one every April:
@@ -50,7 +51,7 @@ major="$(sed -n 's/^Xcode \([0-9][0-9]*\).*/\1/p' <<< "$version")"
 if [ "${major:-0}" -lt 26 ]; then
   stop "Xcode is too old. Apple only takes apps that were built with Xcode 26 or newer." \
     "Update it in the App Store, open it once, and start this again." \
-    "If the App Store has nothing newer for you, macOS needs an update first."
+    "The App Store has nothing newer for you? docs/stores.md says what to do then."
 fi
 
 if ! xcodebuild -checkFirstLaunchStatus > /dev/null 2>&1; then
@@ -59,10 +60,15 @@ if ! xcodebuild -checkFirstLaunchStatus > /dev/null 2>&1; then
     "  sudo xcodebuild -runFirstLaunch"
 fi
 
+# The version that the project is tested with.
+tested="$(sed -n 's/^ *default: \([0-9.]*\)$/\1/p' .github/actions/flutter/action.yml 2> /dev/null || true)"
+tested="${tested:-stable}"
 if ! command -v flutter > /dev/null; then
   stop "Flutter is missing. It turns the code into the app." \
-    "Install it as this page says, open a new window of the Terminal, and start this again:" \
-    "  https://docs.flutter.dev/get-started/install"
+    "Get it like this, and start this again:" \
+    "  git clone --depth 1 --branch $tested https://github.com/flutter/flutter.git ~/flutter" \
+    "  echo 'export PATH=\"\$HOME/flutter/bin:\$PATH\"' >> ~/.zprofile" \
+    "  source ~/.zprofile"
 fi
 version="$(flutter --version | sed -n 's/^Flutter \([0-9][0-9]*\.[0-9][0-9]*\).*/\1/p')"
 major="${version%.*}"
@@ -88,6 +94,41 @@ if ! LC_ALL=C grep -Eqx '[A-Z0-9]{10}' <<< "$team"; then
     "  bash tool/iphone.sh A1B2C3D4E5"
 fi
 
+# Apple refuses an app that is only a demo, and its people have to get in. So both servers have to answer.
+for name in PHARMACY_SERVER REVIEW_SERVER; do
+  address="${!name:-}"
+  if [ -z "$address" ] && [ "$name" = PHARMACY_SERVER ]; then
+    stop "Which pharmacy is the app for? Without one it is only a demo, and Apple refuses demos." \
+      "Type the address of your server, and then start this again. docs/stores.md has all the settings:" \
+      "  export PHARMACY_SERVER=\"https://shop.example.com\""
+  fi
+  case "$address" in
+    http://*) stop "$name has to begin with https://, because the app from a store takes no other address." ;;
+  esac
+  address="${address#https://}"
+  address="${address%/}"
+  if [ -n "$address" ] && ! curl -fsS --max-time 20 "https://$address/v1/hello" | grep '"app"' > /dev/null; then
+    stop "No pharmacy answers at https://$address, and the app needs it. Is $name right, and does the server run?" \
+      "If this page does not open in a browser either, server/README.md says what helps:" \
+      "  https://$address/v1/hello"
+  fi
+  if [ "$name" = PHARMACY_SERVER ]; then
+    shop="$address"
+  elif [ "$address" = "$shop" ]; then
+    stop "REVIEW_SERVER is the address of your real pharmacy, and Apple's people have no account there." \
+      "It needs the second address, the one with the demo. See \"What the reviewers need\" in docs/stores.md."
+  elif [ -z "$address" ]; then
+    echo "REVIEW_SERVER is empty. So Apple's people need an account at your real pharmacy, or they refuse the app."
+  fi
+done
+# Apple opens these pages too.
+for name in PRIVACY_POLICY TERMS_OF_USE SUPPORT_PAGE; do
+  page="${!name:-}"
+  if [ -n "$page" ] && ! curl -fsSL --max-time 20 "$page" > /dev/null; then
+    stop "This page does not open, and Apple looks at it. Is $name right?" "  $page"
+  fi
+done
+
 echo "Building the app for the App Store. This takes about ten minutes. It gets these settings:"
 for name in PHARMACY_SERVER PHARMACY_NAME REVIEW_SERVER PRIVACY_POLICY TERMS_OF_USE SUPPORT_PAGE; do
   echo "  $name=${!name:-}"
@@ -98,7 +139,9 @@ echo
 # Flutter also ends without an error when it built the app but could not sign it for the App Store. So
 # only a new file counts, and the old one has to go first.
 rm -rf build/ios/ipa
-FLUTTER_XCODE_DEVELOPMENT_TEAM="$team" flutter build ipa --release --dart-define=STORE=true \
+# Apple takes every number once. The minutes since 1970 are always higher than the last ones.
+FLUTTER_XCODE_DEVELOPMENT_TEAM="$team" flutter build ipa --release --build-number=$(($(date +%s) / 60)) \
+  --dart-define=STORE=true \
   --dart-define=PHARMACY_SERVER="${PHARMACY_SERVER:-}" \
   --dart-define=PHARMACY_NAME="${PHARMACY_NAME:-}" \
   --dart-define=REVIEW_SERVER="${REVIEW_SERVER:-}" \
@@ -107,7 +150,9 @@ FLUTTER_XCODE_DEVELOPMENT_TEAM="$team" flutter build ipa --release --dart-define
   --dart-define=SUPPORT_PAGE="${SUPPORT_PAGE:-}" || true
 set -- build/ios/ipa/*.ipa
 if [ ! -f "$1" ]; then
-  stop "" "That did not work. The reason stands above, and docs/stores.md says what helps most often."
+  stop "" "That did not work. The reason stands above, and docs/stores.md says what helps most often." \
+    "If it says that your team has no devices, tell Apple one iPhone or iPad first. Any will do:" \
+    "  https://developer.apple.com/account/resources/devices/add"
 fi
 
 echo

@@ -66,6 +66,21 @@ What you do stays in the folder `data/demo`. Delete it to begin again.
 
 ## Set it up
 
+On a rented machine with Ubuntu or Debian, two lines do it. Let the name lead to the machine first, and then type
+them there, with your own name, number and address:
+
+```sh
+curl -fsSLO https://raw.githubusercontent.com/jyflix/upchaar/main/server/install.sh
+sudo bash install.sh --name "Asha Medicals" --phone "98765 43210" shop.example.com
+```
+
+[install.sh](install.sh) gets the program, keeps it running, puts HTTPS in front of it and makes a
+[backup](#back-up) every day. At the end it shows the password of the first admin. Then go on with
+[step 5](#5-open-the-shop). If you run it again, it never touches what the shop has saved. A second name adds a pharmacy
+with invented people, for [the reviewers of the stores](../docs/stores.md#what-the-reviewers-need).
+
+The steps 1 to 4 do the same by hand, on any Linux.
+
 ### 1. Get the program
 
 ```sh
@@ -188,7 +203,8 @@ There is nothing about your customers in there.
 
 ### Back up
 
-This keeps the shop as it was on each of the last 14 days. The server goes on meanwhile.
+This keeps the shop as it was on each of the last 14 days. The server goes on meanwhile. `install.sh` has set it up
+already.
 
 ```sh
 sudo tee /etc/cron.daily/pharmacy-backup >/dev/null <<'END'
@@ -196,7 +212,7 @@ sudo tee /etc/cron.daily/pharmacy-backup >/dev/null <<'END'
 set -eu
 umask 077
 all=/var/backups/pharmacy
-to=$all/$(date +%F_%H%M)
+to=$all/$(date +%F_%H%M%S)
 mkdir -p $all
 mkdir $to $to/photos
 cd /var/lib/pharmacy
@@ -222,17 +238,16 @@ keep it where nobody else can read it.
 
 ### Restore
 
-On a new machine, go through steps 1 to 4 first. Then run `sudo mkdir -p /var/backups/pharmacy` and copy the
+On a new machine, [set the server up](#set-it-up) first. Then run `sudo mkdir -p /var/backups/pharmacy` and copy the
 folder of the backup into it. After restoring, the accounts and passwords from the backup count, not the
-password that the new server showed. The new machine makes no backups yet, so set up [Back up](#back-up)
-there as well.
+password that the new server showed. If you set it up by hand, do [Back up](#back-up) there as well.
 
 Take the name of the backup from `sudo ls /var/backups/pharmacy`.
 
 ```sh
 sudo systemctl stop pharmacy
 sudo mv /var/lib/pharmacy /var/lib/pharmacy-before
-sudo cp -r /var/backups/pharmacy/2026-12-24_0625 /var/lib/pharmacy
+sudo cp -r /var/backups/pharmacy/2026-12-24_062500 /var/lib/pharmacy
 sudo chown -R pharmacy: /var/lib/pharmacy
 sudo systemctl start pharmacy
 ```
@@ -243,7 +258,8 @@ delete `/var/lib/pharmacy-before`.
 
 ### Update
 
-Read [what is new](../CHANGELOG.md), and get the new program as in [step 1](#1-get-the-program). Then:
+Read [what is new](../CHANGELOG.md). Then `sudo bash install.sh` makes a backup and puts the newest version in place.
+By hand, get the new program as in [step 1](#1-get-the-program), and type this:
 
 ```sh
 sudo /etc/cron.daily/pharmacy-backup
@@ -324,7 +340,7 @@ belong to that number. So this is how to restore a backup:
 docker stop pharmacy
 data=$(docker volume inspect -f '{{.Mountpoint}}' pharmacy-data)
 sudo mv "$data" "$data-before"
-sudo cp -r /var/backups/pharmacy/2026-12-24_0625 "$data"
+sudo cp -r /var/backups/pharmacy/2026-12-24_062500 "$data"
 sudo chown -R 10001:10001 "$data"
 docker start pharmacy
 ```

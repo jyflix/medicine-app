@@ -6,7 +6,14 @@ the second when something is new, and the third when something was repaired.
 
 ## Not released yet
 
-Nothing so far.
+**Whoever runs a pharmacy**
+
+- One command sets up the server on a rented machine with Ubuntu or Debian: the program, HTTPS, a backup every day,
+  and if you like a second pharmacy for the people who check the app for a store. The same command updates it
+- Every file for a store gets a build number of its own, because Google and Apple take each number only once
+- The file for Google Play is ready in less than ten minutes, and always opens at your pharmacy. It is no part of a
+  release any more, where it was the demo until somebody had filled in the address, and the stores refuse demos
+- The iPhone app for the store is only built when the servers it belongs to answer, and the web pages open
 
 ## [1.1.0] - 2026-12-29
 

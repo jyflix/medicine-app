@@ -59,8 +59,8 @@ that you have blocked, so unblock it first, on the same page.
 The app from a store opens at your pharmacy, because
 [demos do not belong there](https://developer.apple.com/app-store/review/guidelines/#2.2). Six settings say which
 one it is, where [the reviewers](#what-the-reviewers-need) sign in, and where your web pages are.
-[Make it yours](make-it-yours.md#one-pharmacy-or-a-store) explains each of them. They are no secrets, and each may
-stay empty.
+[Make it yours](make-it-yours.md#one-pharmacy-or-a-store) explains each of them. They are no secrets. The first one
+is needed, and without the others the stores have questions.
 
 GitHub builds the app for Google Play, so tell GitHub, with its [command line](https://cli.github.com):
 
@@ -73,21 +73,29 @@ gh variable set TERMS_OF_USE --body "https://example.com/terms"
 gh variable set SUPPORT_PAGE --body "https://example.com/help"
 ```
 
-They count from the next release on, and `gh variable list` shows them. For the App Store you type the same six on
-your Mac.
+`gh variable list` shows them. For the App Store you type the same six on your Mac.
 
 ## Google Play
 
-1. Make [your own key](phones.md#your-own-key), if you have none yet. Google refuses the test key, so without one of
-   your own a release has no file for Google Play.
-2. [Make a release](development.md#make-a-release).
+1. Make [your own key](phones.md#your-own-key), if you have none yet, and fill in the [six settings](#six-settings).
+   Google refuses the test key as well as the demo.
+2. Let GitHub build the file. In less than ten minutes it is here, and called `Upchaar-google-play.aab`:
+
+   ```sh
+   gh workflow run google-play.yml
+   sleep 10
+   run=$(gh run list --workflow google-play.yml --limit 1 --json databaseId --jq '.[0].databaseId')
+   gh run watch "$run" --exit-status && gh run download "$run" --name google-play
+   ```
+
 3. [Create the app](https://support.google.com/googleplay/android-developer/answer/9859152) in
    [Play Console](https://play.google.com/console). Its package name is `com.jyflix.pharmacy`, or
    [what you made of it](make-it-yours.md#identifier).
 4. [Create a release](https://support.google.com/googleplay/android-developer/answer/9859348) there under "Internal
    testing" and upload `Upchaar-google-play.aab`. Up to 100 people whom you choose can try it, while you fill in the
-   forms. Look whether it opens at your pharmacy. When all is well, do the same under "Production". Google asks no
-   organization for a [test with 12 people](https://support.google.com/googleplay/android-developer/answer/14151465).
+   forms. Look whether it opens at your pharmacy. When all is well, create a release under "Production" too, and take
+   the same file there with "Add from library", because Google does not take it twice. Google asks no organization for
+   a [test with 12 people](https://support.google.com/googleplay/android-developer/answer/14151465).
 
 Google signs what people get with
 [a key that it keeps itself](https://support.google.com/googleplay/android-developer/answer/9842756). Yours only
@@ -106,9 +114,15 @@ back, without removing the old one first.
 This takes a Mac, and no knowledge of Xcode. One command looks whether everything is there, says what is missing and
 how to get it, and builds the app.
 
-1. In Xcode, open Settings, "Apple Accounts", and sign in with the account that belongs to your business.
+1. Get [Xcode](https://apps.apple.com/app/xcode/id497799835). It needs a Mac with an Apple chip, and
+   [macOS 26.6](https://developer.apple.com/xcode/system-requirements/) or newer. For a Mac with an Intel chip there
+   is [Xcode 26.6](https://developer.apple.com/download/all/), and Apple takes apps from it
+   [until April 2027](https://developer.apple.com/app-store/submitting/). In Xcode, open Settings, "Apple Accounts",
+   and sign in with the account that belongs to your business.
 2. Find the [ID of your team](https://developer.apple.com/help/glossary/team-id/). It stands at
-   [developer.apple.com/account](https://developer.apple.com/account) under "Membership details".
+   [developer.apple.com/account](https://developer.apple.com/account) under "Membership details". If the account is
+   new, also [register one iPhone or iPad](https://developer.apple.com/help/account/devices/register-a-single-device/)
+   there. Any will do, and Xcode needs one before it signs anything.
 3. Build the app, with your own settings and your own ID:
 
    ```sh
@@ -129,7 +143,9 @@ how to get it, and builds the app.
    [register it](https://developer.apple.com/help/account/identifiers/register-an-app-id/) first.
 5. Drag the `.ipa` file into [Transporter](https://apps.apple.com/app/transporter/id1450874784), a free app from
    Apple, and [send it off](https://developer.apple.com/help/app-store-connect/manage-builds/upload-builds/). Try it on
-   your own iPhone with TestFlight, and then add it to the version that you send to the review.
+   your own iPhone with
+   [TestFlight](https://developer.apple.com/help/app-store-connect/test-a-beta-version/add-internal-testers/), and then
+   add it to the version that you send to the review.
 
 Medicine reminders get through a Focus such as Sleep only after [one more step in Xcode](phones.md#iphone), which
 comes before the build.
@@ -139,12 +155,13 @@ When the build stops, the reason stands near the end. These are the usual ones:
 | It says | What to do |
 | --- | --- |
 | No Accounts, or No signing certificate | Sign in as in step 1. |
-| Your team has no devices | Apple wants to know one iPhone. Put the app [on yours](phones.md#iphone) once, with the team of your business. |
+| Your team has no devices | [Read the UDID](https://developer.apple.com/documentation/xcode/locating-device-identifiers) of an iPhone or iPad, and [register it](https://developer.apple.com/help/account/devices/register-a-single-device/). |
 | Failed Registering Bundle Identifier | The identifier belongs to somebody else. Choose [your own](make-it-yours.md#identifier). |
-| iOS … is not installed | In Xcode, open Settings, "Components", and get iOS. |
+| iOS … is not installed | Get it with `xcodebuild -downloadPlatform iOS`, or in Xcode under Settings, "Components". |
 | PLA Update available | Apple has a new agreement. Whoever made the account has to accept it at [developer.apple.com/account](https://developer.apple.com/account). |
 
-Before you send either store another file, raise the number behind the `+` in `pubspec.yaml`. Both compare it.
+Both stores take each build number only once. So every file for them gets one of its own, the minutes since 1970, and
+you can send as many as you like.
 
 Apple finds in the app that it needs no papers about encryption, because it only uses HTTPS and what the phone itself
 offers.
@@ -153,26 +170,22 @@ offers.
 
 Those who check the app at [Google](https://support.google.com/googleplay/android-developer/answer/15748846) and
 [Apple](https://developer.apple.com/app-store/review/guidelines/#2.1) want to see everything, from any country and at
-any hour. In your real shop they would see real prescriptions, so give them the demo pharmacy, on a small server of its
+any hour. In your real shop they would see real prescriptions, so give them the demo pharmacy, with an address of its
 own:
 
-1. Go through steps 1 to 4 of [Set it up](../server/README.md#set-it-up), with a name such as `try.example.com`. In
-   step 2, add a line `PHARMACY_DEMO_PASSWORD=` with at least six letters and digits, because everybody can know the
-   usual password. In step 3, write `--demo` behind `ExecStart=/opt/pharmacy/pharmacy-server`.
-2. Let it begin anew every day, as below. Then everybody finds the same pharmacy, whatever others did there.
-3. Set `REVIEW_SERVER` to its address, see [Six settings](#six-settings). In the app you then build, mobile numbers that
-   begin with 55500 sign in there, and all others at your pharmacy.
-4. Leave it running as long as the app is in a store, because every new version is looked at again.
+1. Let a second name such as `try.example.com` lead to the machine of your server, and run this there. At the end it
+   shows the password for the reviewers, which nobody else knows:
 
-```sh
-sudo tee /etc/cron.daily/pharmacy-demo >/dev/null <<'END'
-#!/bin/sh
-systemctl stop pharmacy
-rm -rf /var/lib/pharmacy/demo
-systemctl start pharmacy
-END
-sudo chmod +x /etc/cron.daily/pharmacy-demo
-```
+   ```sh
+   curl -fsSLO https://raw.githubusercontent.com/jyflix/upchaar/main/server/install.sh
+   sudo bash install.sh shop.example.com try.example.com
+   ```
+
+   It begins anew every day. So everybody finds the same pharmacy, whatever others did there. If your server is not set
+   up yet, this [does both at once](../server/README.md#set-it-up).
+2. Set `REVIEW_SERVER` to its address, see [Six settings](#six-settings). In the app you then build, mobile numbers that
+   begin with 55500 sign in there, and all others at your pharmacy.
+3. Leave it running as long as the app is in a store, because every new version is looked at again.
 
 This is the text for them. Change what is written in capital letters. Apple has one field for the text and one for a
 sign-in, which is best the customer's. At Google it goes under "App content",
