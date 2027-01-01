@@ -338,6 +338,7 @@ quietly systemctl enable caddy "${services[@]}"
 quietly systemctl enable --now cron
 systemctl restart "${services[@]}"
 # Caddy waits longer and longer after a name did not lead here. When it starts anew, it asks at once.
+asked="$(date +%s)"
 if ! systemctl restart caddy; then
   journalctl -u caddy -o cat -n 20 --no-pager >&2 || true
   stop "" "Caddy did not start, and without it there is no HTTPS. The reason stands above."
@@ -388,16 +389,23 @@ case "$shop" in
 esac
 elsewhere=()
 closed=()
+late=()
 say "Waiting for the certificate. This can take two minutes."
 for address in "${addresses[@]}"; do
-  # A name can lead here in a roundabout way, so each of them gets a chance.
-  if answers "https://$address" 4; then continue; fi
+  there="$(leads "$address" || true)"
   known='' patience=20
-  if leads "$address" | grep -xF "$here" > /dev/null; then known=yes patience=90; fi
+  if grep -xF "$here" <<< "$there" > /dev/null; then known=yes patience=90; fi
+  others="$(grep -vxF -e "$here" -e '' <<< "$there" || true)"
+  if answers "https://$address" 4; then
+    # A name can also lead here in a roundabout way, and then it has other numbers.
+    [ -n "$known" ] || others=''
   # The world, and this machine too, can remember for hours that there was no such name. Let's Encrypt asks
   # afresh, so a certificate is proof enough.
-  if answers "https://$address" "$patience" --resolve "$address:443:$here"; then continue; fi
-  if [ -n "$known" ]; then closed+=("$address"); else elsewhere+=("$address"); fi
+  elif ! answers "https://$address" "$patience" --resolve "$address:443:$here"; then
+    if [ -n "$known" ]; then closed+=("$address"); else elsewhere+=("$address"); fi
+    continue
+  fi
+  [ -z "$others" ] || late+=("$address")
 done
 
 # ── What to keep ──────────────────────────────────────────────────────────────────────────────────
@@ -421,13 +429,17 @@ fi
 echo "$line"
 echo
 
+# The DNS records that lead the names after it to this machine.
+records() {
+  echo
+  printf "  Type: A    Name: %s    Value: $here\n" "$@"
+  echo
+}
+
 if [ "${#elsewhere[@]}" -gt 0 ]; then
-  echo "One thing is left. Where you bought the name, open the DNS settings and add this:"
-  echo
-  for address in "${elsewhere[@]}"; do
-    echo "  Type: A    Name: $address    Value: $here"
-  done
-  echo
+  echo "One thing is left. Where you bought the name, the DNS settings have to say this, and nothing else with"
+  echo "the same name:"
+  records "${elsewhere[@]}"
   echo "Some websites only want the part of the name in front of your own domain. Wait ten minutes, and run the"
   echo "same command once more."
   exit 1
@@ -438,13 +450,24 @@ elif [ "${#closed[@]}" -gt 0 ]; then
   said=''
   for address in "${closed[@]}"; do
     # Caddy writes down what it was told: {"msg":"will retry","error":"[name] … urn:… - the reason (order=…)"}
-    why="$(journalctl -u caddy -o cat -n 200 --no-pager 2> /dev/null | grep -F "[$address]" |
+    why="$(journalctl -u caddy -o cat --since "@$asked" --no-pager 2> /dev/null | grep -F "[$address]" |
       sed -nE 's/.*"msg":"will retry","error":"(([^"\\]|\\.)*)".*/\1/p' | tail -n 1 |
       sed -E 's/.*urn:[^ ]* - //; s/ \((order|ca)=.*//; s/\\"/"/g' || true)"
     [ -z "$why" ] || said+=$'\n'"  $address: $why"
   done
-  [ -z "$said" ] || printf '\n%s\n%s\n' "Let's Encrypt makes the certificate, and says this. If it speaks of too many \
-tries, only wait until then:" "$said"
+  if [ -n "$said" ]; then
+    printf '\n%s\n%s\n' "Let's Encrypt makes the certificate, and says this. If it speaks of too many tries, only wait \
+until then:" "$said"
+  else
+    printf '\n%s\n\n' "Some machines only cannot see themselves from outside. If this opens on your phone, all is well:"
+    printf '  https://%s/v1/hello\n' "${closed[@]}"
+  fi
   exit 1
+elif [ "${#late[@]}" -gt 0 ]; then
+  # Right after a change this is normal. But there can also be two records, or only the one of an older machine.
+  echo "This machine is ready, but ${late[*]} still leads to another one too. After a change of the DNS"
+  echo "settings that can take some hours. They have to say this, and nothing else with the same name:"
+  records "${late[@]}"
+  exit
 fi
 echo "Everything works."

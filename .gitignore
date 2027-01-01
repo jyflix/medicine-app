@@ -36,8 +36,9 @@ migrate_working_dir/
 # Symbolication related
 app.*.symbols
 
-# The file for Google Play, see docs/stores.md
+# The files for Google Play, see docs/stores.md
 /Upchaar-google-play.aab
+/Upchaar-proof-for-google.apk
 
 # Obfuscation related
 app.*.map.json

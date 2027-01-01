@@ -124,6 +124,7 @@ Play Console shows the page "Android developer verification". There, under "Pack
 key is the one that `Upchaar-android.apk` is signed with. Copy the text, and let GitHub put it into the app:
 
 ```sh
+rm -f Upchaar-proof-for-google.apk
 gh workflow run google-proof.yml -f text="the text that Google shows"
 sleep 10
 run=$(gh run list --workflow google-proof.yml --limit 1 --json databaseId --jq '.[0].databaseId')
