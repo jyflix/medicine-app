@@ -228,6 +228,10 @@ jobs:
         with:
           persist-credentials: false
       - uses: ./.github/actions/flutter
+      # A Mac gets the newest one from the App Store, and this machine begins with an older one.
+      - if: matrix.machine == 'xcode-27'
+        run: sudo xcode-select --switch "$(ls -d /Applications/Xcode_27*.app | grep -iv beta | sort -V | tail -n 1)"
+      - run: xcodebuild -version
       - run: flutter build ios --release --no-codesign
       # The App Store asks for this file, and nothing else would notice that it is not in the app.
       - run: plutil -lint build/ios/iphoneos/Runner.app/PrivacyInfo.xcprivacy

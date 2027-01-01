@@ -130,6 +130,9 @@ done
 # Apple opens these pages too. Some websites refuse a program like this one, so it only says so.
 for name in PRIVACY_POLICY TERMS_OF_USE SUPPORT_PAGE; do
   page="${!name:-}"
+  case "$page" in
+    http://*) stop "$name has to begin with https://, because the app opens no other address." ;;
+  esac
   if [ -n "$page" ] && ! curl -fsSL --max-time 20 "$page" > /dev/null 2>&1; then
     echo "$name did not open from here. Look at it in your browser, because Apple does: $page"
   fi
