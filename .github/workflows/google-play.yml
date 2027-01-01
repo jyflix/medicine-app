@@ -31,6 +31,7 @@ jobs:
       - name: Look whether everything is there
         env:
           KEYSTORE: ${{ secrets.ANDROID_KEYSTORE }}
+          TRIAL: ${{ inputs.server }}
         run: |
           case "$PHARMACY_SERVER" in
             '') echo "::error::Which pharmacy is the app for? PHARMACY_SERVER is empty. See \"Six settings\" in docs/stores.md."; exit 1 ;;
@@ -40,6 +41,15 @@ jobs:
             echo "::error::There is no key to sign the app with. See \"Your own key\" in docs/phones.md."
             exit 1
           fi
+          # With a wrong address the app looks right, until somebody signs in.
+          for address in "$PHARMACY_SERVER" "$REVIEW_SERVER"; do
+            address="${address%/}"
+            if [ -z "$TRIAL" ] && [ -n "$address" ] &&
+              ! curl --fail --silent --show-error --proto '=https' --max-time 20 "$address/v1/hello" | grep '"app"'; then
+              echo "::error::No pharmacy answers at $address. Is the address right, with https:// in front, and does the server run?"
+              exit 1
+            fi
+          done
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false

@@ -49,7 +49,7 @@ android {
         release {
             // Without a key of its own the app gets the debug key. That installs on a phone,
             // but app stores refuse it, also next to the right one. So a bundle for a store
-            // stays without a signature then, and gets its only one in release.yml.
+            // stays without a signature then, and gets its only one in google-play.yml.
             val forStore = gradle.startParameter.taskNames.any { "bundleRelease" in it }
             signingConfig = signingConfigs.findByName("release")
                 ?: signingConfigs.getByName("debug").takeUnless { forStore }

@@ -360,10 +360,12 @@ elsewhere=()
 closed=()
 say "Waiting for the certificate."
 for address in "${addresses[@]}"; do
-  leads="$(getent ahostsv4 "$address" | awk 'NR == 1 {print $1}' || true)"
+  # Asks the world first, because a machine that has this name itself takes it for its own.
+  leads="$(curl -fsS --max-time 10 "https://dns.google/resolve?type=A&name=$address" 2> /dev/null ||
+    getent ahostsv4 "$address" || true)"
   # A name can lead here in a roundabout way, so each of them gets a chance.
   tries=2
-  case "$leads" in "$here" | 127.*) tries=45 ;; esac
+  case "$address $leads" in *.localhost\ * | *[\"\ ]"$here"[\"\ ]*) tries=45 ;; esac
   if answers "https://$address" "$tries"; then
     continue
   elif [ "$tries" = 2 ]; then

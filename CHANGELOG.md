@@ -15,7 +15,8 @@ Everything that it takes to bring the app of a real pharmacy into the stores, wi
 - Every file for a store gets a build number of its own, because Google and Apple take each number only once
 - The file for Google Play is ready in less than ten minutes, and always opens at your pharmacy. It is no part of a
   release any more, where it was the demo until somebody had filled in the address, and the stores refuse demos
-- The iPhone app for the store is only built when the servers it belongs to answer, and the web pages open
+- The apps for both stores are only built when the servers that they belong to answer
+- An update from a store can bring another address for the server. Until now everybody stayed at the old one
 - In the pharmacy for the reviewers, nobody can delete, block or take over the accounts that they all use
 
 **Customers**

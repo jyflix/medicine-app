@@ -76,8 +76,14 @@ sudo bash install.sh --name "Asha Medicals" --phone "98765 43210" shop.example.c
 
 [install.sh](install.sh) gets the program, keeps it running, puts HTTPS in front of it and makes a
 [backup](#back-up) every day. At the end it shows the password of the first admin. Then go on with
-[step 5](#5-open-the-shop). If you run it again, it never touches what the shop has saved. A second name adds a pharmacy
-with invented people, for [the reviewers of the stores](../docs/stores.md#what-the-reviewers-need).
+[step 5](#5-open-the-shop). If you run it again, it never touches what the shop has saved.
+
+If the app goes into the stores, give it two names. The second one is for a pharmacy with invented people, for
+[the reviewers](../docs/stores.md#what-the-reviewers-need):
+
+```sh
+sudo bash install.sh --name "Asha Medicals" --phone "98765 43210" shop.example.com try.example.com
+```
 
 The steps 1 to 4 do the same by hand, on any Linux.
 

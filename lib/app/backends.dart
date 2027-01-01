@@ -30,8 +30,9 @@ Backend backendFor(String server, Files files, Secrets secrets) =>
 
 /// Opens what the app starts with: the pharmacy that [settings] name, or the demo.
 ///
-/// An app from a store does not go back to a pharmacy without https, see [AppSettings.read]. Nobody
-/// could sign out there any more, so what this phone still keeps of it is removed first.
+/// An app from a store only goes back to the pharmacy that it was built for, see
+/// [AppSettings.read]. Nobody could sign out of another one any more, so what this phone still keeps
+/// of it is removed first.
 Future<Backend> openFirst(AppSettings settings, Store store, Files files, Secrets secrets) async {
   // Any other build would go back to whatever was saved.
   final before = AppSettings.read(store, Edition()).server;

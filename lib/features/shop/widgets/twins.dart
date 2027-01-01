@@ -27,7 +27,9 @@ class Twins extends ConsumerWidget {
           SectionTitle(product.inStock ? 'Cheaper alternatives' : 'Alternatives in stock'),
           const SizedBox(height: 2),
           Text(
-            product.needsRx ? 'Only if your prescription allows it' : 'Same medicine, another maker',
+            product.needsRx
+                ? 'Only if your prescription allows it'
+                : 'Same medicine, another maker',
             style: context.text.bodySmall,
           ),
           const SizedBox(height: Gap.m),

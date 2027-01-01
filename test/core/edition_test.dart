@@ -125,18 +125,36 @@ void main() {
     AppSettings after(String saved, Edition edition) =>
         AppSettings.read(MemoryStore()..write('settings', saved), edition);
 
+    const other =
+        '{"server": "https://other.example.com", "serverName": "Corner", "welcomed": true}';
+    final store = Edition(
+      forStore: true,
+      server: own.server,
+      serverName: own.serverName,
+      reviewServer: 'https://try.example.com',
+    );
+
     test('keeps them', () {
-      for (final edition in [own, Edition(forStore: true, server: own.server)]) {
+      for (final edition in [own, store]) {
         final demo = after('{"server": "", "serverName": "", "welcomed": true}', edition);
         expect(demo.server, isEmpty);
         expect(demo.welcomed, isTrue);
-        final other = after(
-          '{"server": "https://other.example.com", "serverName": "Corner Pharmacy"}',
-          edition,
-        );
-        expect(other.server, 'https://other.example.com');
-        expect(other.serverName, 'Corner Pharmacy');
       }
+      final there = after(other, own);
+      expect((there.server, there.serverName), ('https://other.example.com', 'Corner'));
+    });
+
+    test('goes to the address and the name that an update from a store brings', () {
+      final there = after(other, store);
+      expect((there.server, there.serverName), (own.server, own.serverName));
+      expect(there.welcomed, isTrue, reason: 'the rest stays as it was');
+      final renamed = after('{"server": "${own.server}", "serverName": "Old name"}', store);
+      expect((renamed.server, renamed.serverName), (own.server, own.serverName));
+    });
+
+    test('stays at the pharmacy for the reviewers through an update', () {
+      final there = after('{"server": "${store.reviewServer}", "serverName": "Asha"}', store);
+      expect(there.server, store.reviewServer);
     });
 
     const plain = '{"server": "http://192.168.1.10:8080", "serverName": "Shop", "welcomed": true}';

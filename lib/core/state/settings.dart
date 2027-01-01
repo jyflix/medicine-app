@@ -33,10 +33,13 @@ final class AppSettings {
     if (saved == null) return fresh;
     try {
       final own = AppSettings.fromJson(asJson(jsonDecode(saved)));
-      // Another build may have connected this phone to a shop without https.
-      return edition.forStore && own.server.startsWith('http:')
-          ? own.copyWith(server: server, serverName: serverName)
-          : own;
+      if (!edition.forStore || own.server.isEmpty) return own;
+      // No page of an app from a store leads to another pharmacy. So whoever has the app would stay
+      // at the old address for good, when an update was built with a new one.
+      return own.copyWith(
+        server: own.server == edition.reviewServer ? own.server : server,
+        serverName: serverName,
+      );
     } on FormatException {
       return fresh;
     }

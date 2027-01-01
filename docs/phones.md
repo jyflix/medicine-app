@@ -57,12 +57,7 @@ has to be an RSA key with at least 2048 bits, because Google Play
 
 ### Google Play
 
-```sh
-flutter build appbundle --release --dart-define=STORE=true
-```
-
-This makes `build/app/outputs/bundle/release/app-release.aab`, which is what Google Play wants. Without a key of your
-own the file has no signature at all, and Google Play does not take it. GitHub builds and signs the finished file for you:
+Google Play takes another kind of file, an app bundle. GitHub builds it for your pharmacy and signs it with your key:
 [Into the stores](stores.md#google-play) says how, and where it goes.
 
 ## iPhone

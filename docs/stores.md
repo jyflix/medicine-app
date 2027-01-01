@@ -39,8 +39,8 @@ The first two take the longest, so begin with them.
   [keep the law](https://support.google.com/googleplay/android-developer/answer/16679511) and takes such papers
   [before the first review](https://support.google.com/googleplay/android-developer/answer/6320428). Offer the app only
   in the country of your licence, because any other can ask for papers of its own.
-- **A server that everybody can reach,** with HTTPS, see [The server](../server/README.md). The app from a store does
-  not talk to any other.
+- **A server that everybody can reach,** with HTTPS. The app from a store does not talk to any other. And a second one
+  for [the reviewers](#what-the-reviewers-need). [One command](../server/README.md#set-it-up) sets up both.
 - **Web pages** that open for everybody, without a password and not as a PDF:
 
 | Page | What it says |
@@ -62,7 +62,16 @@ one it is, where [the reviewers](#what-the-reviewers-need) sign in, and where yo
 [Make it yours](make-it-yours.md#one-pharmacy-or-a-store) explains each of them. They are no secrets. The first one
 is needed, and without the others the stores have questions.
 
-GitHub builds the app for Google Play, so tell GitHub, with its [command line](https://cli.github.com):
+Everything from here on is typed on your computer, in the folder of the project. Get it once, with GitHub's
+[command line](https://cli.github.com), and go into it again in each new window:
+
+```sh
+gh auth login
+git clone https://github.com/jyflix/upchaar.git
+cd upchaar
+```
+
+GitHub builds the app for Google Play, so tell GitHub:
 
 ```sh
 gh variable set PHARMACY_SERVER --body "https://shop.example.com"
@@ -82,6 +91,7 @@ gh variable set SUPPORT_PAGE --body "https://example.com/help"
 2. Let GitHub build the file. In less than ten minutes it is here, and called `Upchaar-google-play.aab`:
 
    ```sh
+   rm -f Upchaar-google-play.aab
    gh workflow run google-play.yml
    sleep 10
    run=$(gh run list --workflow google-play.yml --limit 1 --json databaseId --jq '.[0].databaseId')
@@ -93,9 +103,10 @@ gh variable set SUPPORT_PAGE --body "https://example.com/help"
    [what you made of it](make-it-yours.md#identifier).
 4. [Create a release](https://support.google.com/googleplay/android-developer/answer/9859348) there under "Internal
    testing" and upload `Upchaar-google-play.aab`. Up to 100 people whom you choose can try it, while you fill in the
-   forms. Look whether it opens at your pharmacy. When all is well, create a release under "Production" too, and take
-   the same file there with "Add from library", because Google does not take it twice. Google asks no organization for
-   a [test with 12 people](https://support.google.com/googleplay/android-developer/answer/14151465).
+   forms. Sign in there with your own number, because the first page has the right name even when the address is wrong.
+   When all is well, create a release under "Production" too, and take the same file there with "Add from library",
+   because Google does not take it twice. Google asks no organization for a
+   [test with 12 people](https://support.google.com/googleplay/android-developer/answer/14151465).
 5. Open "Publishing overview" and press
    "[Send for review](https://support.google.com/googleplay/android-developer/answer/9859654)". Nothing goes to Google
    before that. As soon as Google says yes, a first version is in the store by itself. So let your shop be ready by then.
@@ -119,18 +130,17 @@ how to get it, and builds the app.
 
 1. Get [Xcode](https://apps.apple.com/app/xcode/id497799835). It needs a Mac with an Apple chip, and
    [macOS 26.6](https://developer.apple.com/xcode/system-requirements/) or newer. For a Mac with an Intel chip there
-   is [Xcode 26.6](https://developer.apple.com/download/all/), and Apple takes apps from it
-   [until April 2027](https://developer.apple.com/app-store/submitting/). In Xcode, open Settings, "Apple Accounts",
-   and sign in with the account that belongs to your business.
+   is [Xcode 26.6](https://developer.apple.com/download/all/), or 26.3 if it has to stay on macOS 15. Apple takes apps
+   from both [until April 2027](https://developer.apple.com/app-store/submitting/). In Xcode, open Settings,
+   "Apple Accounts", and sign in with the account that belongs to your business.
 2. Find the [ID of your team](https://developer.apple.com/help/glossary/team-id/). It stands at
    [developer.apple.com/account](https://developer.apple.com/account) under "Membership details". If the account is
    new, also [register one iPhone or iPad](https://developer.apple.com/help/account/devices/register-a-single-device/)
    there. Any will do, and Xcode needs one before it signs anything.
-3. Build the app, with your own settings and your own ID:
+3. Build the app in [the folder of the project](#six-settings), with your own settings and your own ID. A new window
+   has forgotten the settings, so type them again there:
 
    ```sh
-   git clone https://github.com/jyflix/upchaar.git
-   cd upchaar
    export PHARMACY_SERVER="https://shop.example.com"
    export PHARMACY_NAME="Asha Medicals"
    export REVIEW_SERVER="https://try.example.com"
@@ -164,7 +174,9 @@ When the build stops, the reason stands near the end. These are the usual ones:
 | PLA Update available | Apple has a new agreement. Whoever made the account has to accept it at [developer.apple.com/account](https://developer.apple.com/account). |
 
 Both stores take each build number only once. So every file for them gets one of its own, the minutes since 1970, and
-you can send as many as you like.
+you can send as many as you like. Only when a version is out in the App Store, the next file needs a
+[higher version](https://developer.apple.com/library/archive/technotes/tn2420/_index.html) too. Raise it as for
+[a release](development.md#make-a-release).
 
 Apple finds in the app that it needs no papers about encryption, because it only uses HTTPS and what the phone itself
 offers.
@@ -184,9 +196,8 @@ own:
    sudo bash install.sh shop.example.com try.example.com
    ```
 
-   It begins anew every day. So everybody finds the same pharmacy, whatever others did there. Nobody can delete, block
-   or take over the five accounts below. If your server is not set up yet, this
-   [does both at once](../server/README.md#set-it-up).
+   It begins anew every day, at 06:25 by the clock of the machine, which mostly is UTC. So everybody finds the same
+   pharmacy, whatever others did there. Nobody can delete, block or take over the five accounts below.
 2. Set `REVIEW_SERVER` to its address, see [Six settings](#six-settings). In the app you then build, mobile numbers that
    begin with 55500 sign in there, and all others at your pharmacy.
 3. Leave it running as long as the app is in a store, because every new version is looked at again.
@@ -205,7 +216,7 @@ Tried on: YOUR PHONES
 
 HOW TO GET IN
 Tap "Skip" and sign in with one of these numbers. They open a test pharmacy, where everything is
-made up. The password is always YOUR PASSWORD
+made up. It starts afresh every day, then sign in again. The password is always YOUR PASSWORD
 Customer    55500 00001
 Shopkeeper  55500 00002
 Rider       55500 00003

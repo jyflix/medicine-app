@@ -86,7 +86,7 @@ if [ ! -f pubspec.yaml ] || [ ! -d ios/Runner.xcodeproj ]; then
     "  cd upchaar"
 fi
 
-team="${1:-}"
+team="$(tr '[:lower:]' '[:upper:]' <<< "${1:-}")"
 if ! LC_ALL=C grep -Eqx '[A-Z0-9]{10}' <<< "$team"; then
   stop "Which team at Apple is the app for? Its ID has ten capital letters and digits." \
     "Sign in at https://developer.apple.com/account and look under \"Membership details\"." \
@@ -99,8 +99,13 @@ for name in PHARMACY_SERVER REVIEW_SERVER; do
   address="${!name:-}"
   if [ -z "$address" ] && [ "$name" = PHARMACY_SERVER ]; then
     stop "Which pharmacy is the app for? Without one it is only a demo, and Apple refuses demos." \
-      "Type the address of your server, and then start this again. docs/stores.md has all the settings:" \
-      "  export PHARMACY_SERVER=\"https://shop.example.com\""
+      "A new window knows none of the settings. Type all six with your own addresses, and start this again:" \
+      "  export PHARMACY_SERVER=\"https://shop.example.com\"" \
+      "  export PHARMACY_NAME=\"Asha Medicals\"" \
+      "  export REVIEW_SERVER=\"https://try.example.com\"" \
+      "  export PRIVACY_POLICY=\"https://example.com/privacy\"" \
+      "  export TERMS_OF_USE=\"https://example.com/terms\"" \
+      "  export SUPPORT_PAGE=\"https://example.com/help\""
   fi
   case "$address" in
     http://*) stop "$name has to begin with https://, because the app from a store takes no other address." ;;
@@ -109,7 +114,8 @@ for name in PHARMACY_SERVER REVIEW_SERVER; do
   address="${address%/}"
   if [ -n "$address" ] && ! curl -fsS --max-time 20 "https://$address/v1/hello" | grep '"app"' > /dev/null; then
     stop "No pharmacy answers at https://$address, and the app needs it. Is $name right, and does the server run?" \
-      "If this page does not open in a browser either, server/README.md says what helps:" \
+      "If this page does not open in a browser either, look into server/README.md. What REVIEW_SERVER is for and" \
+      "how to set it up stands under \"What the reviewers need\" in docs/stores.md." \
       "  https://$address/v1/hello"
   fi
   if [ "$name" = PHARMACY_SERVER ]; then
@@ -121,11 +127,11 @@ for name in PHARMACY_SERVER REVIEW_SERVER; do
     echo "REVIEW_SERVER is empty. So Apple's people need an account at your real pharmacy, or they refuse the app."
   fi
 done
-# Apple opens these pages too.
+# Apple opens these pages too. Some websites refuse a program like this one, so it only says so.
 for name in PRIVACY_POLICY TERMS_OF_USE SUPPORT_PAGE; do
   page="${!name:-}"
-  if [ -n "$page" ] && ! curl -fsSL --max-time 20 "$page" > /dev/null; then
-    stop "This page does not open, and Apple looks at it. Is $name right?" "  $page"
+  if [ -n "$page" ] && ! curl -fsSL --max-time 20 "$page" > /dev/null 2>&1; then
+    echo "$name did not open from here. Look at it in your browser, because Apple does: $page"
   fi
 done
 

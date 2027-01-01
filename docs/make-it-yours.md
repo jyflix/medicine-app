@@ -27,10 +27,11 @@ The name stands in ten places. A test keeps them equal, so it tells you if you f
 | `README.md` | the first line |
 
 The files of a [release](development.md#make-a-release) are called after the app as well. Their names are in
-`.github/workflows/release.yml`, `.github/workflows/ci.yml` (`PACKED`), `tool/release_notes.py`,
-`tool/pack_server.py` and, for the film, `tool/media/film_test.dart`. The links at the top of `README.md` lead to
-these files. Leave the word `upchaar` in `release.yml` behind `--ks-key-alias` and at the end of the line with
-`jarsigner`: that is the name of the key that `tool/signing.sh` makes.
+`.github/workflows/release.yml`, `.github/workflows/ci.yml` (`PACKED`), `.github/workflows/google-play.yml`,
+`tool/release_notes.py`, `tool/pack_server.py`, `server/install.sh` and, for the film, `tool/media/film_test.dart`.
+The links at the top of `README.md` lead to these files. Leave the word `upchaar` in `release.yml` behind
+`--ks-key-alias`, and in `google-play.yml` at the end of the line with `jarsigner`: that is the name of the key that
+`tool/signing.sh` makes.
 
 The address of this repository also stands in links and in `tool`. `git grep jyflix/upchaar` finds them all.
 
@@ -99,8 +100,8 @@ flutter build apk --release \
 
 With an empty `MAP_TILES` the app never loads any streets and draws a simple map itself.
 
-Give the same settings to `flutter build apk` and `flutter build appbundle` in `.github/workflows/ci.yml`, which
-builds the app for the releases, and to `flutter build ipa` in `tool/iphone.sh`.
+Give the same settings to `flutter build apk` in `.github/workflows/ci.yml`, which builds the app for the releases, to
+`flutter build appbundle` in `tool/google_play.sh`, and to `flutter build ipa` in `tool/iphone.sh`.
 
 ## One pharmacy, or a store
 
@@ -133,9 +134,9 @@ flutter build apk --release \
   [trying it](development.md#with-a-server-on-the-same-computer). Any other address counts as left out, so open the
   finished app once and look.
 - **A phone that has the app keeps its pharmacy,** also when the next version is built for another one, and one
-  that was in the demo opens there again, with a button that leads to the pharmacy. Only an app with `STORE` leaves
-  a pharmacy without https. People are signed out there, and their medicine reminders stay silent until they sign
-  in again. So put https in front of the server before you hand out such an app.
+  that was in the demo opens there again, with a button that leads to the pharmacy. An app with `STORE` always goes
+  to the one that it was built for, so an update can bring another address. Whoever was signed in at the old one is
+  signed out, and medicine reminders stay silent until they sign in again.
 - **The app's own pages** are `lib/features/account/privacy_screen.dart` and
   `lib/features/account/terms_screen.dart`. People rely on every sentence. Whoever changes what is kept, who sees
   it or how long it stays, changes them too.

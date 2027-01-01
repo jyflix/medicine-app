@@ -77,7 +77,7 @@ final class Edition {
   );
 
   /// `STORE`: the app goes into a store. Then it connects to https addresses only, also inside a
-  /// shop, and leaves a pharmacy without one that an earlier build was connected to.
+  /// shop, and leaves any other pharmacy than [server] that an earlier build was connected to.
   final bool forStore;
 
   /// `PHARMACY_SERVER`: the server of the pharmacy that the app belongs to. A new phone opens there
