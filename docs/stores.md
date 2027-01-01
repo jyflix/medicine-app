@@ -100,7 +100,8 @@ gh variable set SUPPORT_PAGE --body "https://example.com/help"
 
 3. [Create the app](https://support.google.com/googleplay/android-developer/answer/9859152) in
    [Play Console](https://play.google.com/console). Its package name is `com.jyflix.pharmacy`, or
-   [what you made of it](make-it-yours.md#identifier).
+   [what you made of it](make-it-yours.md#identifier). Google may know this name from a release, and then wants
+   [a proof](#when-google-wants-a-proof) that its key is yours.
 4. [Create a release](https://support.google.com/googleplay/android-developer/answer/9859348) there under "Internal
    testing" and upload `Upchaar-google-play.aab`. Up to 100 people whom you choose can try it, while you fill in the
    forms. Sign in there with your own number, because the first page has the right name even when the address is wrong.
@@ -115,6 +116,23 @@ Google signs what people get with
 [a key that it keeps itself](https://support.google.com/googleplay/android-developer/answer/9842756). Yours only
 proves that the file comes from you. So nobody can go from `Upchaar-android.apk` to the app from Google Play, or
 back, without removing the old one first.
+
+### When Google wants a proof
+
+Play Console shows the page "Android developer verification". There, under "Package names", it
+[asks for a key and shows a short text](https://support.google.com/googleplay/android-developer/answer/16761053). The
+key is the one that `Upchaar-android.apk` is signed with. Copy the text, and let GitHub put it into the app:
+
+```sh
+gh workflow run google-proof.yml -f text="the text that Google shows"
+sleep 10
+run=$(gh run list --workflow google-proof.yml --limit 1 --json databaseId --jq '.[0].databaseId')
+gh run watch "$run" --exit-status && gh run download "$run" --name proof-for-google
+```
+
+Upload `Upchaar-proof-for-google.apk` there. Nobody ever installs that file.
+
+### Which file goes where
 
 | File | Where it goes |
 | --- | --- |

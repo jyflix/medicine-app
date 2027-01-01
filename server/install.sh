@@ -106,15 +106,22 @@ case "$(uname -m)" in
   *) stop "The program is only there for x64 and arm64, and this machine is $(uname -m)." ;;
 esac
 
-# What stands in the files from an earlier time stays, except for a time zone that is named again.
+# What stands in the files from an earlier time stays, except for a time zone that is named again. This
+# finds the setting $1 in the file $2, or takes $3.
+kept() {
+  local value
+  value="$(sed -n "s/^$1=//p" "$2" 2> /dev/null || true)"
+  echo "${value:-$3}"
+}
 given="$timezone"
-timezone="${timezone:-$(sed -n 's/^TZ=//p' "$env_file" 2> /dev/null || true)}"
-timezone="${timezone:-Asia/Kolkata}"
+timezone="${timezone:-$(kept TZ "$env_file" Asia/Kolkata)}"
+# README.md says to choose another port there when some other program has it.
+shop_port="$(kept PORT "$env_file" 8080)"
+review_port="$(kept PORT "$review_file" 8081)"
 [ -e "/usr/share/zoneinfo/$timezone" ] || ! [ -d /usr/share/zoneinfo ] ||
   stop "There is no time zone \"$timezone\". \"timedatectl list-timezones\" shows all of them."
 # Name and number only count until the pharmacy exists. Up to then, a new command corrects the last one.
-data="$(sed -n 's/^DATA_DIR=//p' "$env_file" 2> /dev/null || true)"
-data="${data:-/var/lib/pharmacy}"
+data="$(kept DATA_DIR "$env_file" /var/lib/pharmacy)"
 is_new=''
 if [ ! -e "$env_file" ] || { [ -n "$name$phone" ] && ! compgen -G "$data/snapshot-*.jsonl" > /dev/null; }; then
   is_new=yes
@@ -169,6 +176,9 @@ if ! command -v caddy > /dev/null; then
     apt_get update
     apt_get install --yes caddy
   }
+else
+  # It faces the internet, and no system updates a program by itself that comes from another website.
+  apt_get install --yes --only-upgrade caddy
 fi
 
 if [ -n "$program" ]; then
@@ -186,7 +196,7 @@ tar -xzf "$packed" -C "$work" --strip-components 1
 
 say "Setting up the pharmacy."
 id pharmacy > /dev/null 2>&1 || useradd --system --shell /usr/sbin/nologin pharmacy
-if [ -z "$is_new" ] && [ -x /etc/cron.daily/pharmacy-backup ]; then
+if compgen -G "$data/snapshot-*.jsonl" > /dev/null && [ -x /etc/cron.daily/pharmacy-backup ]; then
   # Before an update, so that there is a way back.
   quietly /etc/cron.daily/pharmacy-backup
 fi
@@ -203,7 +213,7 @@ TZ=$timezone
 DATA_DIR=/var/lib/pharmacy
 # Only Caddy, on this same machine, talks to the server.
 HOST=127.0.0.1
-PORT=8080
+PORT=$shop_port
 PHARMACY_BEHIND_PROXY=1
 # These two only matter for the very first start.
 PHARMACY_SHOP_NAME="$name"
@@ -273,7 +283,7 @@ if [ -n "$review" ]; then
 TZ=$timezone
 DATA_DIR=/var/lib/pharmacy-review
 HOST=127.0.0.1
-PORT=8081
+PORT=$review_port
 PHARMACY_BEHIND_PROXY=1
 PHARMACY_DEMO_PASSWORD=$password
 END
@@ -301,15 +311,22 @@ site() {
   echo "# install.sh has written this, and looks here for the names when it runs again."
   echo "# The pharmacy: $shop"
   [ -z "$review" ] || echo "# For the reviewers: $review"
-  site "$shop" 8080
-  [ -z "$review" ] || site "$review" 8081
+  site "$shop" "$shop_port"
+  [ -z "$review" ] || site "$review" "$review_port"
 } > "$sites"
 grep -qxF "import $sites" /etc/caddy/Caddyfile || printf '\nimport %s\n' "$sites" >> /etc/caddy/Caddyfile
 quietly caddy validate --config /etc/caddy/Caddyfile --adapter caddyfile
 
-if command -v ufw > /dev/null && ufw status | grep -q '^Status: active'; then
+if command -v ufw > /dev/null && ufw status | grep '^Status: active' > /dev/null; then
   quietly ufw allow 80/tcp
   quietly ufw allow 443
+elif command -v iptables > /dev/null && iptables -S INPUT 2> /dev/null | grep -e '-j REJECT' > /dev/null; then
+  # Ubuntu at Oracle has rules of its own, without ufw, that refuse everything but SSH.
+  for port in 80 443; do
+    iptables -C INPUT -p tcp --dport "$port" -j ACCEPT 2> /dev/null ||
+      quietly iptables -I INPUT -p tcp --dport "$port" -j ACCEPT
+  done
+  ! command -v netfilter-persistent > /dev/null || quietly netfilter-persistent save
 fi
 
 say "Starting everything."
@@ -328,51 +345,59 @@ fi
 
 # ── Does it work? ─────────────────────────────────────────────────────────────────────────────────
 
-# Waits until the address $1 answers like a pharmacy, for at most $2 tries of two seconds each.
+# Waits until the address $1 answers like a pharmacy, for about $2 seconds. What follows is for curl.
 answers() {
-  local i
-  for ((i = 0; i < $2; i++)); do
-    if curl "${trust[@]}" -fsS --max-time 10 "$1/v1/hello" 2> /dev/null | grep -q '"app"'; then return 0; fi
+  local end=$((SECONDS + $2))
+  until curl "${trust[@]}" "${@:3}" -fsS --max-time 5 "$1/v1/hello" 2> /dev/null | grep '"app"' > /dev/null; do
+    [ "$SECONDS" -lt "$end" ] || return 1
     sleep 2
   done
-  return 1
+}
+
+# The numbers that the name $1 leads to. Asks the world first, because a machine that has this name itself
+# takes it for its own.
+leads() {
+  local answer
+  if answer="$(curl -fsS --max-time 10 "https://dns.google/resolve?type=A&name=$1" 2> /dev/null)"; then
+    grep -oE '"data": ?"[0-9.]+"' <<< "$answer" | tr -cd '0-9.\n'
+  else
+    getent ahostsv4 "$1" | awk '{print $1}'
+  fi
 }
 
 trust=(--proto '=http,https')
-ports=(8080)
-[ -z "$review" ] || ports+=(8081)
+ports=("$shop_port")
+[ -z "$review" ] || ports+=("$review_port")
 for port in "${ports[@]}"; do
-  if ! answers "http://127.0.0.1:$port" 30; then
+  if ! answers "http://127.0.0.1:$port" 60; then
     unit=pharmacy
-    [ "$port" = 8080 ] || unit=pharmacy-review
+    [ "$port" = "$shop_port" ] || unit=pharmacy-review
     journalctl -u "$unit" -o cat -n 20 --no-pager >&2 || true
     stop "" "The server did not start. The reason stands above, and README.md says what helps:" \
       "  https://github.com/jyflix/upchaar/blob/main/server/README.md#when-the-server-refuses-to-start"
   fi
 done
 
+here="$(curl -4 -fsS --max-time 10 https://checkip.amazonaws.com 2> /dev/null || hostname -I | awk '{print $1}')"
 # Caddy makes its own certificate for a name that only exists on this machine, to try things out.
 case "$shop" in
-  *.localhost) trust+=(--cacert /var/lib/caddy/.local/share/caddy/pki/authorities/local/root.crt) ;;
+  *.localhost)
+    here=127.0.0.1
+    trust+=(--cacert /var/lib/caddy/.local/share/caddy/pki/authorities/local/root.crt)
+    ;;
 esac
-here="$(curl -4 -fsS --max-time 10 https://checkip.amazonaws.com 2> /dev/null || hostname -I | awk '{print $1}')"
 elsewhere=()
 closed=()
-say "Waiting for the certificate."
+say "Waiting for the certificate. This can take two minutes."
 for address in "${addresses[@]}"; do
-  # Asks the world first, because a machine that has this name itself takes it for its own.
-  leads="$(curl -fsS --max-time 10 "https://dns.google/resolve?type=A&name=$address" 2> /dev/null ||
-    getent ahostsv4 "$address" || true)"
   # A name can lead here in a roundabout way, so each of them gets a chance.
-  tries=2
-  case "$address $leads" in *.localhost\ * | *[\"\ ]"$here"[\"\ ]*) tries=45 ;; esac
-  if answers "https://$address" "$tries"; then
-    continue
-  elif [ "$tries" = 2 ]; then
-    elsewhere+=("$address")
-  else
-    closed+=("$address")
-  fi
+  if answers "https://$address" 4; then continue; fi
+  known='' patience=20
+  if leads "$address" | grep -xF "$here" > /dev/null; then known=yes patience=90; fi
+  # The world, and this machine too, can remember for hours that there was no such name. Let's Encrypt asks
+  # afresh, so a certificate is proof enough.
+  if answers "https://$address" "$patience" --resolve "$address:443:$here"; then continue; fi
+  if [ -n "$known" ]; then closed+=("$address"); else elsewhere+=("$address"); fi
 done
 
 # ── What to keep ──────────────────────────────────────────────────────────────────────────────────
@@ -410,6 +435,16 @@ elif [ "${#closed[@]}" -gt 0 ]; then
   echo "One thing is left: ${closed[*]} leads here, but nobody gets in from outside. Open the ports 80 and"
   echo "443 in the firewall of whoever rents out this machine. If they are open, delete any other DNS record"
   echo "with the same name. Then run the same command once more."
+  said=''
+  for address in "${closed[@]}"; do
+    # Caddy writes down what it was told: {"msg":"will retry","error":"[name] … urn:… - the reason (order=…)"}
+    why="$(journalctl -u caddy -o cat -n 200 --no-pager 2> /dev/null | grep -F "[$address]" |
+      sed -nE 's/.*"msg":"will retry","error":"(([^"\\]|\\.)*)".*/\1/p' | tail -n 1 |
+      sed -E 's/.*urn:[^ ]* - //; s/ \((order|ca)=.*//; s/\\"/"/g' || true)"
+    [ -z "$why" ] || said+=$'\n'"  $address: $why"
+  done
+  [ -z "$said" ] || printf '\n%s\n%s\n' "Let's Encrypt makes the certificate, and says this. If it speaks of too many \
+tries, only wait until then:" "$said"
   exit 1
 fi
 echo "Everything works."

@@ -28,10 +28,10 @@ The name stands in ten places. A test keeps them equal, so it tells you if you f
 
 The files of a [release](development.md#make-a-release) are called after the app as well. Their names are in
 `.github/workflows/release.yml`, `.github/workflows/ci.yml` (`PACKED`), `.github/workflows/google-play.yml`,
-`tool/release_notes.py`, `tool/pack_server.py`, `server/install.sh` and, for the film, `tool/media/film_test.dart`.
-The links at the top of `README.md` lead to these files. Leave the word `upchaar` in `release.yml` behind
-`--ks-key-alias`, and in `google-play.yml` at the end of the line with `jarsigner`: that is the name of the key that
-`tool/signing.sh` makes.
+`.github/workflows/google-proof.yml`, `tool/release_notes.py`, `tool/pack_server.py`, `server/install.sh` and, for the
+film, `tool/media/film_test.dart`. The links at the top of `README.md` lead to these files. Leave the word `upchaar` in
+`release.yml` and `google-proof.yml` behind `--ks-key-alias`, and in `google-play.yml` at the end of the line with
+`jarsigner`: that is the name of the key that `tool/signing.sh` makes.
 
 The address of this repository also stands in links and in `tool`. `git grep jyflix/upchaar` finds them all.
 

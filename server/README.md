@@ -286,7 +286,7 @@ wrong. Before you touch the folder, stop the server and make a copy of it all:
 | It says | What to do |
 |---|---|
 | Another server is already using … | It is running already. Stop that one first. |
-| Cannot listen for phones: Address already in use. | This server is running already, or another program has the port. Then choose another `PORT`, also in the Caddyfile. |
+| Cannot listen for phones: Address already in use. | This server is running already, or another program has the port. Then choose another `PORT`, also in the Caddyfile. `install.sh` does the second part when you run it again. |
 | Cannot use …: Permission denied. | `sudo chown -R pharmacy: /var/lib/pharmacy`, or what stands under [With Docker](#with-docker). |
 | Cannot use …: No space left on device. | The disk is full. Make room, and the server starts again by itself. Nothing in its folder is damaged. |
 | There is no shop yet. … | On the first start, set `PHARMACY_ADMIN_PHONE`. Later, `DATA_DIR` leads to the wrong folder. |

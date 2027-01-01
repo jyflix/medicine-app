@@ -1,0 +1,52 @@
+name: Proof for Google
+
+# Started by hand, and only when Play Console asks for it. Google may know the package name from the app on the
+# release page, and then wants to see that its key is yours: it shows a short text, and takes back any app of that
+# name that has the text inside and is signed with the key. Nobody installs the file that comes out here.
+on:
+  workflow_dispatch:
+    inputs:
+      text:
+        description: The short text that Google shows
+        required: true
+
+permissions:
+  contents: read
+
+jobs:
+  proof:
+    name: Put the text in and sign
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Put the text in and sign
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TEXT: ${{ inputs.text }}
+          KEYSTORE: ${{ secrets.ANDROID_KEYSTORE }}
+          PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+        run: |
+          if [ -z "$KEYSTORE" ]; then
+            echo "::error::There is no key to sign the app with. See \"Your own key\" in docs/phones.md."
+            exit 1
+          fi
+          proof=Upchaar-proof-for-google.apk
+          gh release download --repo "$GITHUB_REPOSITORY" --pattern Upchaar-android.apk
+          # Google looks for the text in the file that has exactly this name.
+          mkdir assets
+          printf '%s' "$TEXT" > assets/adi-registration.properties
+          zip -q Upchaar-android.apk assets/adi-registration.properties
+          tools=$(find "$ANDROID_HOME/build-tools" -mindepth 1 -maxdepth 1 | sort -V | tail -n 1)
+          "$tools/zipalign" -P 16 -f 4 Upchaar-android.apk "$proof"
+          key=$RUNNER_TEMP/upchaar.jks
+          # The key must not stay on the machine, also not when one of the lines below fails.
+          trap 'rm -f "$key"' EXIT
+          base64 --decode <<< "$KEYSTORE" > "$key"
+          "$tools/apksigner" sign --ks "$key" --ks-key-alias upchaar --ks-pass env:PASSWORD --v4-signing-enabled false "$proof"
+          "$tools/apksigner" verify --print-certs "$proof"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: proof-for-google
+          path: Upchaar-proof-for-google.apk
+          retention-days: 3
+          if-no-files-found: error
