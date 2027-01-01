@@ -34,7 +34,7 @@ final class PharmacyServer {
        _photos = Photos(_folderOf(_config), _shop, warn: _say, room: room) {
     _api = Api(
       _shop,
-      Calls(_shop, _photos, hasher, _limits),
+      Calls(_shop, _photos, hasher, _limits, shared: {if (_config.isDemo) ...demoIds.values}),
       _photos,
       _limits,
       addressOf: (request) => _addressOf(

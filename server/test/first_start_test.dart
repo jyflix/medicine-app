@@ -205,5 +205,46 @@ void main() {
         expect((await demo.signInAs(phone, password: own)).status, 200);
       }
     });
+
+    test('of the demo keeps the accounts that everybody uses', () async {
+      final demo = await start({}, arguments: ['--demo']);
+      Future<Phone> enter(Role role) => demo.signIn(demoLogins[role]!, demoPassword);
+      final customer = await enter(Role.customer), owner = await enter(Role.admin);
+      final rider = demoIds[Role.rider]!;
+      const next = 'blue kite';
+      for (final (who, method, args) in [
+        (customer, 'deleteAccount', {'password': demoPassword}),
+        (customer, 'changePassword', {'current': demoPassword, 'next': next}),
+        (customer, 'updateProfile', {'phone': '55500 12345'}),
+        (owner, 'setUserStatus', {'id': rider, 'status': UserStatus.blocked.name}),
+        (owner, 'resetPassword', {'id': rider, 'next': next}),
+      ]) {
+        final answer = await who.tryCall(method, args);
+        expect(answer.outcome, '409 shared', reason: method);
+        expect('${answer.json}', contains('55500'));
+      }
+      await customer.call('updateProfile', {
+        'name': 'Somebody',
+        'phone': demoLogins[Role.customer],
+      });
+      for (final role in Role.values) {
+        await enter(role);
+      }
+
+      // What somebody creates is theirs.
+      const mine = '55500 12345';
+      final form = SignUp(name: 'Reviewer', phone: mine, password: next, acceptsTerms: true);
+      expect((await demo.send('POST', '/v1/signup', body: form.toJson())).status, 200);
+      final own = await demo.signIn(mine, next);
+      final staff = await owner.tryCall('createStaff', {
+        'name': 'New Helper',
+        'phone': '55500 54321',
+        'role': Role.support.name,
+        'password': next,
+      });
+      expect(staff.outcome, '200');
+      await own.call('deleteAccount', {'password': next});
+      expect((await demo.signInAs(mine, password: next)).outcome, '409 bad-login');
+    });
   });
 }

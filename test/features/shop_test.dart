@@ -924,18 +924,18 @@ void main() {
       expect(app.basket, {_parol: 1});
     });
 
-    testWidgets('a prescription swap says that the pharmacist confirms it', (tester) async {
+    testWidgets('a swap says that the prescription has to allow it', (tester) async {
       final app = await open(tester, Paths.product('metformin-500'));
-      final confirms = find.text('The pharmacist confirms the change').hitTestable();
-      await app.see(confirms);
-      expect(confirms, findsOne);
+      final allowed = find.text('Only if your prescription allows it').hitTestable();
+      await app.see(allowed);
+      expect(allowed, findsOne);
       app.cart.setQty(app.all.get(Col.products, 'metformin-500'), 2);
       await app.settle();
       await app.see(find.text('Swap').first);
-      expect(confirms, findsOne, reason: 'right above the button');
+      expect(allowed, findsOne, reason: 'right above the button');
       await app.tap(find.text('Swap').first);
       expect(app.basket.keys.single, startsWith('metformin-500-'));
-      expect(confirms, findsOne, reason: 'and it stays');
+      expect(allowed, findsOne, reason: 'and it stays');
     });
 
     testWidgets('that needs a prescription says so and leads there', (tester) async {

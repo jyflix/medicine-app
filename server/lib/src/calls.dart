@@ -22,7 +22,7 @@ typedef _Answer = ({String method, DateTime at, Future<Reply<Object?>> reply});
 
 /// Runs what phones ask for.
 final class Calls {
-  Calls(this._shop, this._photos, this._hasher, this._limits) {
+  Calls(this._shop, this._photos, this._hasher, this._limits, {this._shared = const {}}) {
     _shop.books.answers.forEach((id, a) {
       final reply = (result: a['result'], seq: a.integer('seq'));
       _answers[id] = (method: a.str('method'), at: a.date('at'), reply: Future.value(reply));
@@ -33,6 +33,9 @@ final class Calls {
   final Photos _photos;
   final Hasher _hasher;
   final Limits _limits;
+
+  /// Accounts that many people use at the same time. In a real shop there are none.
+  final Set<String> _shared;
 
   // ── Signing in ────────────────────────────────────────────────────────────
 
@@ -119,6 +122,7 @@ final class Calls {
       // They may have been signed out while the call was on its way.
       if (!_shop.sessions.has(me)) throw const AppFault.signedOut();
       _checkPhotos(me, args);
+      _checkShared(me, method, args);
       final job = '${me.userId} ${args['id']}';
       // Even the right code has to wait, or the answer would give it away.
       if (_withCode.contains(method)) _limits.codes.check(job);
@@ -149,6 +153,29 @@ final class Calls {
       also: also,
     );
   }
+
+  /// In the demo, whoever deletes an account, blocks it or changes how it signs in would lock out
+  /// everybody else who wants to try it.
+  void _checkShared(SignedIn me, String method, Json args) {
+    final account = switch (method) {
+      'changePassword' || 'deleteAccount' => me.userId,
+      'updateProfile' when _hasNewNumber(me, args) => me.userId,
+      'resetPassword' || 'setUserStatus' => args['id'],
+      _ => null,
+    };
+    if (_shared.contains(account)) {
+      throw const AppFault(
+        'shared',
+        'Everybody who tries the app uses this account, so it stays as it is. Create one of your '
+            'own for this, with any number that begins with 55500.',
+      );
+    }
+  }
+
+  bool _hasNewNumber(SignedIn me, Json args) => switch (args['phone']) {
+    final String phone => phoneKey(phone) != phoneKey(_shop.userOf(me).phone),
+    _ => false,
+  };
 
   /// Only people who may see a photo can pass it on. Otherwise, putting the id of someone
   /// else's prescription into a chat message would be a way to open it.

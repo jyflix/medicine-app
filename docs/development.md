@@ -159,8 +159,8 @@ the settings of the repository, under "Social preview".
 4. Get it into `main`, then tag it:
 
    ```sh
-   git tag v1.1.0
-   git push origin v1.1.0
+   git tag v1.1.1
+   git push origin v1.1.1
    ```
 
 GitHub then runs all checks once more, builds the app and the server, and opens the

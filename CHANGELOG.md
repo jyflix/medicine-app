@@ -4,7 +4,9 @@ Every release, with what it means for the people who use it. The versions follow
 [Semantic Versioning](https://semver.org): the first number changes when something old stops working,
 the second when something is new, and the third when something was repaired.
 
-## Not released yet
+## [1.1.1] - 2027-01-01
+
+Everything that it takes to bring the app of a real pharmacy into the stores, with one command for each part.
 
 **Whoever runs a pharmacy**
 
@@ -14,6 +16,11 @@ the second when something is new, and the third when something was repaired.
 - The file for Google Play is ready in less than ten minutes, and always opens at your pharmacy. It is no part of a
   release any more, where it was the demo until somebody had filled in the address, and the stores refuse demos
 - The iPhone app for the store is only built when the servers it belongs to answer, and the web pages open
+- In the pharmacy for the reviewers, nobody can delete, block or take over the accounts that they all use
+
+**Customers**
+
+- Another maker of a prescription medicine: the page says that the prescription has to allow it
 
 ## [1.1.0] - 2026-12-29
 
@@ -115,5 +122,6 @@ a small server that the pharmacy runs itself.
 - Light and dark colours, large letters, screen readers and less motion
 - A server without a database that keeps the whole shop in one folder
 
+[1.1.1]: https://github.com/jyflix/upchaar/releases/tag/v1.1.1
 [1.1.0]: https://github.com/jyflix/upchaar/releases/tag/v1.1.0
 [1.0.0]: https://github.com/jyflix/upchaar/releases/tag/v1.0.0

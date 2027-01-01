@@ -1,6 +1,6 @@
 name: Release
 
-# Runs when a tag such as v1.1.0 is pushed: docs/development.md says how to make a release.
+# Runs when a tag such as v1.1.1 is pushed: docs/development.md says how to make a release.
 # Started by hand it is a rehearsal, which makes all files and publishes nothing.
 on:
   push:

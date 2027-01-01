@@ -2,7 +2,7 @@
 """Prints the notes of a release: its part of CHANGELOG.md, and which file is for whom.
 
     python3 tool/release_notes.py             # For the version in pubspec.yaml.
-    python3 tool/release_notes.py 1.1.0       # Fails if pubspec.yaml has another version.
+    python3 tool/release_notes.py 1.1.1       # Fails if pubspec.yaml has another version.
     python3 tool/release_notes.py --test-key  # Says that the Android app has no key of its own.
 
 Ends with an error if CHANGELOG.md does not know the version either, so that a wrong tag is noticed

@@ -96,6 +96,9 @@ gh variable set SUPPORT_PAGE --body "https://example.com/help"
    forms. Look whether it opens at your pharmacy. When all is well, create a release under "Production" too, and take
    the same file there with "Add from library", because Google does not take it twice. Google asks no organization for
    a [test with 12 people](https://support.google.com/googleplay/android-developer/answer/14151465).
+5. Open "Publishing overview" and press
+   "[Send for review](https://support.google.com/googleplay/android-developer/answer/9859654)". Nothing goes to Google
+   before that. As soon as Google says yes, a first version is in the store by itself. So let your shop be ready by then.
 
 Google signs what people get with
 [a key that it keeps itself](https://support.google.com/googleplay/android-developer/answer/9842756). Yours only
@@ -181,8 +184,9 @@ own:
    sudo bash install.sh shop.example.com try.example.com
    ```
 
-   It begins anew every day. So everybody finds the same pharmacy, whatever others did there. If your server is not set
-   up yet, this [does both at once](../server/README.md#set-it-up).
+   It begins anew every day. So everybody finds the same pharmacy, whatever others did there. Nobody can delete, block
+   or take over the five accounts below. If your server is not set up yet, this
+   [does both at once](../server/README.md#set-it-up).
 2. Set `REVIEW_SERVER` to its address, see [Six settings](#six-settings). In the app you then build, mobile numbers that
    begin with 55500 sign in there, and all others at your pharmacy.
 3. Leave it running as long as the app is in a store, because every new version is looked at again.
@@ -208,21 +212,31 @@ Rider       55500 00003
 Owner       55500 00004
 Support     55500 00005
 
+WHY AN ACCOUNT
+An order of medicines needs an adult with a name, a number and an address, and often a prescription.
+Anybody in our area can sign up in the app, without an invitation. To look around first, tap "Try
+the demo" on the sign-in page. It has all five roles too, and there the app plays everybody else.
+
 ONE ORDER, WITH ONE PHONE
 1. Customer: tap the plus next to Paracetamol 650, "View basket" and "Checkout", and swipe "Swipe
    to order". Sign out at the end of the tab "Account".
 2. Shopkeeper: tap "New orders", the order of Ananya Rao and "Accept order". Tap the medicine, then
    "Mark as packed". Write down the four digits of the pickup code. Sign out at the end of the tab
    "More".
-3. Rider: scroll to the order for Jeevan Bima Nagar with 1 item and swipe "Swipe to accept". Tap
-   "Reached pharmacy" and type the four digits. The app says what it does with the location. Tap
-   "Continue" and allow it. From now on the customer sees the rider on the map, also while the rider
-   uses another app. A rider who does not allow it can deliver all the same. Sign out under
+3. Rider: scroll to the order for Jeevan Bima Nagar with 1 item and swipe "Swipe to accept". Gone
+   after a minute? Tap "Show" beside the missed orders. Tap "Reached pharmacy" and type the four
+   digits. The app says what it does with the location. Tap "Continue" and allow it. Sign out under
    "Account", "Settings".
 4. Customer: tap "Orders", "Track order" at the order with Paracetamol 650, and "Show" next to the
    code. Write down the four digits. Sign out.
 5. Rider: tap "Deliver to Ananya", and "Continue" if the app asks again. Swipe "Swipe on arrival".
    The app stops using the location. Tap "Cash collected", type the four digits and tap "Done".
+
+LOCATION
+It is for the waiting customer, not to check on staff. While a rider carries an order, the customer
+sees them come on the map, also while the rider uses another app. A rider who does not allow it can
+deliver all the same. The test pharmacy in Bengaluru ignores positions more than 200 km away, so
+with you the rider stays at the shop. Film of a ride: YOUR FILM
 
 MORE
 Delete an account: make a new one with "Create account" and any number that begins with 55500,
@@ -231,15 +245,13 @@ Report a review: as the customer, tap Paracetamol 650, and the flag beside one o
 owner finds it under "Manage", "Tickets", and can hide it and block whoever wrote it.
 Prescription medicines: they only leave after a pharmacist has checked the prescription. The most
 strictly controlled ones (Schedule H1 and X) are never delivered.
-Without a server: "Try the demo" on the sign-in page has all five roles too. There the app plays
-everybody else.
 ```
 
 For the location, Google asks for a film of
 [at most 30 seconds](https://support.google.com/googleplay/android-developer/answer/9799150), and Apple may ask for
-[one](https://developer.apple.com/distribute/app-review/) of what is hard to try. Film steps 3 and 5 out on the street,
-once with an Android phone and once with an iPhone: what the app says about the location, the question of the phone, the
-rider moving on the customer's map, and what stays on the screen while the rider uses another app.
+[one](https://developer.apple.com/distribute/app-review/) of what is hard to try. Film steps 3 and 5 of a ride at your
+own pharmacy, once with an Android phone and once with an iPhone: what the app says about the location, the question of
+the phone, the rider moving on the customer's map, and what stays on the screen while the rider uses another app.
 
 ## The questions about data
 
@@ -306,8 +318,8 @@ and 18+.
 - **Foreground services:** choose
   ["User-initiated location sharing"](https://support.google.com/googleplay/android-developer/answer/13392821), and add
   the link to the film with the Android phone, see [What the reviewers need](#what-the-reviewers-need).
-- **Precise location,** which Google asks everybody about
-  [from 27 January 2027 on](https://support.google.com/googleplay/android-developer/answer/17033915): "Live tracking"
+- **Precise location,** which Google wants from every such app
+  [by 27 January 2027](https://support.google.com/googleplay/android-developer/answer/17033915): "Live tracking"
   for the rider, and "One time location sharing" for the pin at the door.
 - **The description of the app** has to say that it
   [is not a medical device and does not diagnose, treat, cure, or prevent any medical condition](https://support.google.com/googleplay/android-developer/answer/16679511).
