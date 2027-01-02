@@ -17,6 +17,7 @@ import 'package:pharmacy/core/state/reads.dart';
 import 'package:pharmacy/core/state/settings.dart';
 import 'package:pharmacy/core/state/store.dart';
 import 'package:pharmacy/features/common/on_paper.dart';
+import 'package:pharmacy/features/welcome/made_by.dart';
 import 'package:pharmacy_core/pharmacy_core.dart';
 
 import '../../test/support/app_harness.dart';
@@ -117,6 +118,8 @@ void main() {
         firstBackendProvider.overrideWithValue(backend),
         clockProvider.overrideWithValue(clock),
         alertsProvider.overrideWithValue(SilentAlerts()),
+        // The film is about the app, and not about who made it.
+        saysWhoMadeItProvider.overrideWithValue(false),
       ],
     );
     container

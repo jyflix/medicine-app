@@ -26,7 +26,7 @@ FILES = """\
 | `Upchaar-film.mp4` | Anybody who wants to see it first: two minutes, without sound. |
 | `SHA256SUMS.txt` | Check a download with `sha256sum --check --ignore-missing SHA256SUMS.txt`. |
 
-The app opens with a demo pharmacy that runs on the phone itself: no server, no account.
+The app is a demo pharmacy that runs on the phone itself: no server, no account.
 
 There is no file for iPhones, because Apple only lets people install apps from the App Store or from their own computer. [How to put it on yours]({docs}/docs/phones.md#iphone)
 """

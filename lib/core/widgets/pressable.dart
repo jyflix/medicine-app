@@ -20,6 +20,7 @@ class Pressable extends StatefulWidget {
     this.nested = false,
     this.haptic = true,
     this.shape = const RoundedRectangleBorder(borderRadius: Corner.large),
+    this.ring,
   });
 
   /// Null disables it.
@@ -50,6 +51,9 @@ class Pressable extends StatefulWidget {
 
   /// Outline drawn when reached with a keyboard.
   final ShapeBorder shape;
+
+  /// Its colour, for something in colours of its own. Left out, it is that of the role.
+  final Color? ring;
 
   @override
   State<Pressable> createState() => _PressableState();
@@ -82,7 +86,7 @@ class _PressableState extends State<Pressable> {
         decoration: ShapeDecoration(
           shape: switch (widget.shape) {
             final OutlinedBorder s => s.copyWith(
-              side: BorderSide(color: context.pal.primaryText, width: 2.5),
+              side: BorderSide(color: widget.ring ?? context.pal.primaryText, width: 2.5),
             ),
             final s => s,
           },

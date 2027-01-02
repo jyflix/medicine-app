@@ -13,6 +13,10 @@ and the server comes with them in `licences.txt`. This list names the parts and 
   Font Name "RevReading Lexend". [SIL Open Font License 1.1](assets/licenses/lexend_ofl.txt).
 - **[Atkinson Hyperlegible Next](https://github.com/googlefonts/atkinson-hyperlegible-next).** Copyright 2020-2024
   The Atkinson Hyperlegible Next Project Authors. [SIL Open Font License 1.1](assets/licenses/atkinson_ofl.txt).
+- **[Outfit](https://github.com/Outfitio/Outfit-Fonts).** Copyright 2021 The Outfit Project Authors.
+  [SIL Open Font License 1.1](assets/licenses/outfit_ofl.txt). Cut down to the letters of English, in two weights.
+- **The name, the colours and the logo of [YouCric](https://youcric.in)** belong to YouCric. They are on the page that
+  says who made the demo.
 - **[Material Icons](https://github.com/google/material-design-icons)** by Google, as they come with Flutter, under
   [Creative Commons Attribution 4.0](https://creativecommons.org/licenses/by/4.0/). Cut down to the icons in use.
 - **Map data** © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright), under the

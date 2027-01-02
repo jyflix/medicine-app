@@ -14,6 +14,7 @@ import 'package:pharmacy/core/services/bell.dart';
 import 'package:pharmacy/core/state/reads.dart';
 import 'package:pharmacy/core/state/settings.dart';
 import 'package:pharmacy/core/state/store.dart';
+import 'package:pharmacy/features/welcome/made_by.dart';
 import 'package:pharmacy_core/pharmacy_core.dart';
 
 import 'pharmacy_server.dart';
@@ -122,7 +123,8 @@ final class TestApp {
 /// play other people's parts with [TestApp.as].
 ///
 /// [edition] is the way the app was built. It starts in the demo all the same, also when it belongs
-/// to a pharmacy: [TestApp.connectTo] leads there.
+/// to a pharmacy: [TestApp.connectTo] leads there. The page that says who made the demo only stands
+/// in front of it with [madeBy].
 Future<TestApp> startApp(
   WidgetTester tester, {
   Role? role,
@@ -137,6 +139,8 @@ Future<TestApp> startApp(
   DateTime? now,
   void Function(Db db)? prepare,
   Edition? edition,
+  bool madeBy = false,
+  bool wait = true,
 }) async {
   usePhone(tester, size: size, scale: scale, text: text, buttons: buttons);
   final started = now ?? DateTime(2026, 6, 18, 11, 20); // A Thursday, late in the morning.
@@ -162,6 +166,7 @@ Future<TestApp> startApp(
       alertsProvider.overrideWithValue(alerts),
       bellProvider.overrideWithValue(bell),
       if (edition != null) editionProvider.overrideWithValue(edition),
+      if (!madeBy) saysWhoMadeItProvider.overrideWithValue(false),
     ],
   );
   container
@@ -188,6 +193,6 @@ Future<TestApp> startApp(
   );
   final app = TestApp(tester, backend, container, alerts, bell);
   if (path != null) app.router.go(path);
-  await app.settle();
+  if (wait) await app.settle();
   return app;
 }

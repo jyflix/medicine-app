@@ -68,3 +68,10 @@ flutter:
           weight: 600
         - asset: assets/fonts/AtkinsonHyperlegibleNext-700.ttf
           weight: 700
+    # Only for the page that says who made the demo.
+    - family: Outfit
+      fonts:
+        - asset: assets/fonts/Outfit-600.ttf
+          weight: 600
+        - asset: assets/fonts/Outfit-700.ttf
+          weight: 700

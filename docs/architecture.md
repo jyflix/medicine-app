@@ -96,7 +96,7 @@ together. An area never uses files of another one. What several need is in `lib/
 
 | Where | What |
 | --- | --- |
-| `lib/main.dart`, `lib/app/boot.dart` | the opening. The app is built behind the closed capsule |
+| `lib/main.dart`, `lib/app/boot.dart` | the opening. The first page is built behind the closed capsule |
 | `lib/app/router.dart` | every page and who may open it. The addresses are in `paths.dart` of the core, because notices lead to them as well |
 | `lib/app/` | tabs, the big transitions, notices, the bell, cards for new work |
 | `lib/core/edition.dart` | what was settled when the app was built: for which pharmacy, and whether for a store |
@@ -149,6 +149,10 @@ except you, with the same commands that real people send. So the demo cannot do 
 cannot, with two exceptions. Its roads are real ones, looked up beforehand, while a real pharmacy gets an
 [estimate](real-pharmacy.md#good-to-know). And customers can add pretend money to their wallet, while a real
 pharmacy has no online top-up.
+
+In front of the demo stands a page that says who made it, `lib/features/welcome/made_by.dart`. Nothing of the app is
+built before somebody taps "Open the demo", and the people who are played wait for it as well. So nothing rings or asks
+out of sight. The app of a pharmacy, and every app for a store, goes without that page.
 
 ## Add something new
 

@@ -7,11 +7,11 @@ import '../theme/app_theme.dart';
 import '../widgets/motion.dart';
 import 'scooter.dart';
 
-/// The colours of the town, day in the light theme and night in the dark one, all mixed
-/// from a role's palette. Everything stays paler than the scooter, so the eye goes to it.
+/// The colours of the town, day in the light theme and night in the dark one. Everything stays
+/// paler than the scooter, so the eye goes to it.
 @immutable
 final class TownColors {
-  const TownColors._({
+  const TownColors({
     required this.night,
     required this.skyTop,
     required this.skyLow,
@@ -34,12 +34,13 @@ final class TownColors {
     required this.post,
   });
 
+  /// All mixed from the palette of a role.
   factory TownColors.of(Pal pal) {
     Color mix(Color a, Color b, double t) => Color.lerp(a, b, t)!;
     final p = pal.primary, b = pal.accent;
     if (pal.isDark) {
       final sky = mix(pal.bg, p, 0.16);
-      return TownColors._(
+      return TownColors(
         night: true,
         skyTop: mix(pal.bg, p, 0.05),
         skyLow: mix(pal.bg, p, 0.24),
@@ -68,7 +69,7 @@ final class TownColors {
       );
     }
     final sky = pal.soft;
-    return TownColors._(
+    return TownColors(
       night: false,
       skyTop: sky,
       skyLow: mix(sky, Colors.white, 0.6),
@@ -211,7 +212,9 @@ final class Street {
   ///
   /// No tree, lamp post or bench stands in the gaps of [clear], each given by its left and
   /// right end, so that a scene can put a building of its own there. The birds shrink into the
-  /// distance as [birds] goes to 0. The sun, or the moon, stands at [sun], as a share of [view].
+  /// distance as [birds] goes to 0. They fly in the part of [view] that is [sky], which is all of it
+  /// if left out, and so do the clouds and the stars. The sun, or the moon, stands at [sun], as a
+  /// share of that.
   void paint(
     Canvas canvas,
     Rect view, {
@@ -219,9 +222,11 @@ final class Street {
     required double time,
     List<(double, double)> clear = const [],
     double birds = 1,
+    Rect? sky,
     Offset sun = const Offset(0.78, 0.19),
   }) {
-    _sky(canvas, view, travel, time, birds, sun);
+    _backdrop(canvas, view);
+    _sky(canvas, sky ?? view, travel, time, birds, sun);
     _far.paint(canvas, view, travel);
     _town.paint(canvas, view, travel);
     _road(canvas, view, travel);
@@ -238,18 +243,21 @@ final class Street {
   );
 
   final _air = Paint();
-  double? _skyFrom;
+  double? _airFrom;
 
-  void _sky(Canvas canvas, Rect view, double travel, double time, double birds, Offset sun) {
-    final fill = Paint();
-    if (_skyFrom != view.top) {
-      _skyFrom = view.top;
+  void _backdrop(Canvas canvas, Rect view) {
+    if (_airFrom != view.top) {
+      _airFrom = view.top;
       _air.shader = ui.Gradient.linear(Offset(0, view.top), const Offset(0, back - 20), [
         colors.skyTop,
         colors.skyLow,
       ]);
     }
     canvas.drawRect(view, _air);
+  }
+
+  void _sky(Canvas canvas, Rect view, double travel, double time, double birds, Offset sun) {
+    final fill = Paint();
     final at = view.topLeft + sun.scale(view.width, view.height);
     if (colors.night) {
       final dice = math.Random(5);
@@ -795,8 +803,8 @@ final class _Spring {
 /// The feel of the ride. The speed eases to what is asked for, and everything else follows
 /// from it: pulling away lifts the nose, braking dips it, and once the wheels are still the
 /// scooter rocks back onto its stand.
-final class _Ride {
-  _Ride(double speed, bool rider)
+final class Ride {
+  Ride(double speed, {bool rider = true})
     : _pace = _Spring(speed, speed: 4, damping: 1),
       _stand = _Spring(speed == 0 ? 1 : 0, speed: 13, damping: 0.42),
       _hop = rider ? 0 : 1;
@@ -820,7 +828,7 @@ final class _Ride {
   /// Where the street was when the measured distance was 0.
   double? _origin;
 
-  void advance(double now, {required double speed, required bool rider, double? distance}) {
+  void advance(double now, {required double speed, bool rider = true, double? distance}) {
     // After a pause, such as a hidden page, carry on instead of catching up.
     var left = math.min(now - _now, 0.06);
     _now = now;
@@ -883,7 +891,7 @@ final class _Ride {
   }
 
   /// Jumps to where it would end up, for when less movement is asked for.
-  void settle({required double speed, required bool rider, double? distance}) {
+  void settle({required double speed, bool rider = true, double? distance}) {
     _pace.rest(speed);
     _stand.rest(speed == 0 ? 1 : 0);
     _lean.rest(0);
@@ -893,11 +901,13 @@ final class _Ride {
     if (distance != null) travel = distance * _metre;
   }
 
-  ScooterPose pose(double time) {
+  /// How it is held. [ahead] is how far the scooter has moved across the picture by itself, which
+  /// turns the wheels as well.
+  ScooterPose pose(double time, {double ahead = 0}) {
     final going = _pace.value.clamp(0.0, 1.2);
     final idle = 1 - going.clamp(0.0, 1.0);
     return ScooterPose(
-      wheels: travel / ScooterPainter.wheelRadius,
+      wheels: (travel + ahead) / ScooterPainter.wheelRadius,
       lean: _lean.value,
       squash:
           _squash.value +
@@ -962,7 +972,7 @@ class RideScene extends StatefulWidget {
 }
 
 class _RideSceneState extends State<RideScene> {
-  late final _ride = _Ride(widget.speed, widget.rider);
+  late final _ride = Ride(widget.speed, rider: widget.rider);
   Street? _street;
   Pal? _pal;
 

@@ -8,10 +8,13 @@ import '../theme/app_theme.dart';
 ///
 /// Without it, phones up to Android 14 lay a grey veil over the top of every page.
 class PhoneBars extends StatelessWidget {
-  const PhoneBars({super.key, this.on, required this.child});
+  const PhoneBars({super.key, this.on, this.below, required this.child});
 
   /// How bright it is behind the clock, where that is not as bright as the theme.
   final Brightness? on;
+
+  /// The colour at the lower edge, where that is not the background of the theme.
+  final Color? below;
   final Widget child;
 
   @override
@@ -19,7 +22,9 @@ class PhoneBars extends StatelessWidget {
     value: overlayStyleFor(
       on ?? Theme.of(context).brightness,
       // Before Android 10 a page ends above the buttons, which have a strip of their own.
-      below: MediaQuery.viewPaddingOf(context).bottom > 0 ? Colors.transparent : context.pal.bg,
+      below: MediaQuery.viewPaddingOf(context).bottom > 0
+          ? Colors.transparent
+          : below ?? context.pal.bg,
     ),
     child: child,
   );

@@ -46,9 +46,13 @@ Future<Widget> _start() async {
   );
 }
 
-/// The licences of the two fonts, for the page that lists the licences of everything in the app.
+/// The licences of the fonts, for the page that lists the licences of everything in the app.
 Stream<LicenseEntry> _fontLicences() async* {
-  for (final (font, file) in [('Lexend', 'lexend'), ('Atkinson Hyperlegible Next', 'atkinson')]) {
+  for (final (font, file) in [
+    ('Lexend', 'lexend'),
+    ('Atkinson Hyperlegible Next', 'atkinson'),
+    ('Outfit', 'outfit'),
+  ]) {
     yield LicenseEntryWithLineBreaks([
       font,
     ], await rootBundle.loadString('assets/licenses/${file}_ofl.txt'));

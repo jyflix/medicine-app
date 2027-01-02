@@ -105,8 +105,9 @@ Give the same settings to `flutter build apk` in `.github/workflows/ci.yml`, whi
 
 ## One pharmacy, or a store
 
-Without any settings the app is the demo. These make it the app of your pharmacy, and get it ready for a store. Like
-those of the map, they are told to the build, and each of them may be left out:
+Without any settings the app is the demo, and opens with [a page that says who made it](#the-page-in-front-of-the-demo).
+These make it the app of your pharmacy, and get it ready for a store. Like those of the map, they are told to the
+build, and each of them may be left out:
 
 | Setting | What it does | Without it |
 | --- | --- | --- |
@@ -140,6 +141,17 @@ flutter build apk --release \
 - **The app's own pages** are `lib/features/account/privacy_screen.dart` and
   `lib/features/account/terms_screen.dart`. People rely on every sentence. Whoever changes what is kept, who sees
   it or how long it stays, changes them too.
+
+### The page in front of the demo
+
+"This is a demo made by youcric.in" comes at every start of the demo, with the town by day in the light theme and by
+night in the dark one. An app with `PHARMACY_SERVER` or `STORE` never shows it. The page is
+`lib/features/welcome/made_by.dart`. The website, the colours and the logo are in `lib/core/art/youcric.dart`, and
+belong to [YouCric](https://youcric.in).
+
+To leave the page out, let `saysWhoMadeItProvider` in the first of these files always say `false`. The checks look for
+the page, so remove `test/features/made_by_test.dart`, `test/shots/made_by_shots_test.dart` and the first step in
+`integration_test/walk.dart` as well, and expect 12 pictures in `test/core/device_walk_test.dart` instead of 13.
 
 ## Languages
 

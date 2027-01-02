@@ -42,11 +42,13 @@ flutter pub get
 flutter run
 ```
 
-The app opens with a demo pharmacy that has 45 days of orders and runs entirely on the phone, without a
-server. Choose a role under "Login as", type any mobile number, and you are in. The other people are
-played for you, so an order you place as the customer is accepted, packed and delivered while you
-watch. On the account page, "Switch role" takes you to another role, and "Reset demo" starts again
-from the first day.
+The app opens with a page that says who made it: [youcric.in](https://youcric.in). Behind "Open the demo" is
+a demo pharmacy that has 45 days of orders and runs entirely on the phone, without a server. Choose a
+role under "Login as", type any mobile number, and you are in. The other people are played for you, so
+an order you place as the customer is accepted, packed and delivered while you watch. On the account
+page, "Switch role" takes you to another role, and "Reset demo" starts again from the first day.
+
+![The start of the demo: the page that says it was made by youcric.in, by day and by night, then the tour, and the five roles to choose from](docs/media/start.webp)
 
 ## Five people, one app
 
@@ -211,8 +213,9 @@ the demo. For anything else you need permission, for example to use the code in 
 to run a real pharmacy with it. Please [ask](https://github.com/jyflix/upchaar/issues/new/choose)
 first. [LICENSE](LICENSE) has the details.
 
-Two things belong to others and keep their own licences: the fonts in `assets/fonts`
-([SIL Open Font License](assets/licenses)), and the roads of the demo in
+Three things belong to others: the fonts in `assets/fonts`
+([SIL Open Font License](assets/licenses)), the name and the logo of [YouCric](https://youcric.in) in
+`lib/core/art/youcric.dart`, and the roads of the demo in
 `packages/pharmacy_core/lib/src/seed/demo_people.dart`, which are map data
 © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright) under the
 [Open Database License](https://opendatacommons.org/licenses/odbl/1-0/).

@@ -13,6 +13,7 @@ export 'art/scooter.dart';
 export 'art/shop_front.dart';
 export 'art/spot_art.dart';
 export 'art/welcome_scenes.dart';
+export 'art/youcric.dart';
 export 'charts/bar_chart.dart';
 export 'charts/chart_base.dart';
 export 'charts/dose_ring.dart';

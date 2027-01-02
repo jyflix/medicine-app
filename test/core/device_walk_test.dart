@@ -8,7 +8,7 @@ import '../support/app_harness.dart';
 /// this one notices first when a button on the way has got another name.
 void main() {
   testWidgets('the walk for real phones finds its way', (tester) async {
-    final app = await startApp(tester, welcomed: false);
+    final app = await startApp(tester, welcomed: false, madeBy: true);
     app.container.read(settingsProvider.notifier).change((s) => s.copyWith(lively: true));
     final seen = <String>[];
     await walkThroughTheDemo(
@@ -18,6 +18,6 @@ void main() {
         await shot(tester, 'device-$name');
       },
     );
-    expect(seen, hasLength(12));
+    expect(seen, hasLength(13));
   });
 }

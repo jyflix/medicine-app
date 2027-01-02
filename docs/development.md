@@ -38,7 +38,8 @@ This needs something to run on: a phone with [USB debugging](https://developer.a
 an Android emulator, or on a Mac an iPhone simulator. `flutter devices` lists what it finds. There is no version
 for the web or for desktops.
 
-The demo starts with the same story every day. "Reset demo" on the account page brings the first day back.
+The demo starts with the same story every day. "Reset demo" on the account page brings the first day back. The page
+that says who made the demo comes first, at every start.
 
 ### With a server on the same computer
 
@@ -129,6 +130,9 @@ app.as(app.person(Role.shopkeeper).id, 'cancelOrder', {'id': job.id, 'reason': '
 await app.settle();
 expect(find.text('Take it'), findsOneWidget);
 ```
+
+It leaves out the page that says who made the demo, unless it is given `madeBy: true`. The test on a phone starts the
+real app, so it begins with that page.
 
 ## Pictures and films
 

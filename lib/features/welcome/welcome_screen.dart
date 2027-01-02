@@ -17,7 +17,7 @@ const _tour = [
   (title: 'Never miss\na dose', body: 'Reminders and refills, right\u00A0on\u00A0time'),
 ];
 
-/// The first thing anyone sees: what the app does, told by one picture. The finger that turns
+/// The tour for whoever is new: what the app does, told by one picture. The finger that turns
 /// the page also packs the bag, rides the scooter and rings at the door.
 class WelcomeScreen extends ConsumerStatefulWidget {
   const WelcomeScreen({super.key});

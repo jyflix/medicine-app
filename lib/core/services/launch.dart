@@ -94,13 +94,13 @@ abstract final class Launch {
     'https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=${door.lat},${door.lng}',
   ], sorry: 'Street View did not open.');
 
-  /// Opens a web page on top of the app.
-  static Future<bool> web(BuildContext context, String url) {
+  /// Opens a web page on top of the app, or [outside] of it in the browser of the phone.
+  static Future<bool> web(BuildContext context, String url, {bool outside = false}) {
     final link = url.contains('://') ? url.trim() : 'https://${url.trim()}';
     return _go(
       context,
       [if (link.startsWith(RegExp('https?://'))) link],
-      mode: LaunchMode.platformDefault,
+      mode: outside ? LaunchMode.externalApplication : LaunchMode.platformDefault,
       sorry: 'That page did not open.',
       copy: link,
     );

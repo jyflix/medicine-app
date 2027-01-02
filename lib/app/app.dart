@@ -16,6 +16,7 @@ import '../core/widgets/phone_bars.dart';
 import '../features/common/every_minute.dart';
 import '../features/ride/ride_tracker.dart';
 import '../features/staff/riders_here.dart';
+import '../features/welcome/made_by.dart';
 import 'ask_at_work.dart';
 import 'link_strip.dart';
 import 'live_notices.dart';
@@ -26,9 +27,10 @@ import 'router.dart';
 /// The app once everything is loaded: its look, its pages, and what goes on behind every page.
 ///
 /// Around the pages lie these layers, from the outside in: [PhoneBars] for the colours of the
-/// phone's own bars, [RevealHost] for the moments that cover the whole screen, [LinkStrip] for a
-/// lost connection, [WorkBell] for the sound of incoming work, [RidersHere] for riders who wait at
-/// the counter, [LiveNotices] for news, and [AskAtWork] for the question about notifications.
+/// phone's own bars, [RevealHost] for the moments that cover the whole screen, [MadeBy] for the page
+/// in front of the demo, [LinkStrip] for a lost connection, [WorkBell] for the sound of incoming
+/// work, [RidersHere] for riders who wait at the counter, [LiveNotices] for news, and [AskAtWork]
+/// for the question about notifications.
 class PharmacyApp extends ConsumerStatefulWidget {
   const PharmacyApp({super.key});
 
@@ -39,12 +41,16 @@ class PharmacyApp extends ConsumerStatefulWidget {
 class _PharmacyAppState extends ConsumerState<PharmacyApp> {
   late final AppLifecycleListener _life;
 
+  /// Settled when the app starts. Whoever goes to the demo later knows where they are.
+  late final bool _saysWhoMadeIt = ref.read(saysWhoMadeItProvider);
+
+  /// Whether that page is out of the way, or was never there.
+  late bool _open = !_saysWhoMadeIt;
+
   @override
   void initState() {
     super.initState();
-    if (ref.read(backendProvider) case final LocalBackend b) {
-      b.lively = ref.read(settingsProvider).lively;
-    }
+    _play();
     _life = AppLifecycleListener(
       onShow: () => ref.read(backendProvider).setActive(true),
       onHide: () => ref.read(backendProvider).setActive(false),
@@ -57,18 +63,22 @@ class _PharmacyAppState extends ConsumerState<PharmacyApp> {
     super.dispose();
   }
 
+  /// Plays the other people of the demo, unless that is switched off. They wait until it is open, or
+  /// their first order would come in where nobody sees or hears it.
+  void _play() {
+    if (ref.read(backendProvider) case final LocalBackend b) {
+      b.lively = _open && ref.read(settingsProvider).lively;
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final settings = ref.watch(settingsProvider);
     final role = ref.watch(roleProvider) ?? Role.customer;
     Haptics.enabled = settings.haptics;
     ref
-      ..listen(backendProvider, (_, backend) {
-        if (backend is LocalBackend) backend.lively = settings.lively;
-      })
-      ..listen(settingsProvider.select((s) => s.lively), (_, lively) {
-        if (ref.read(backendProvider) case final LocalBackend b) b.lively = lively;
-      })
+      ..listen(backendProvider, (_, _) => _play())
+      ..listen(settingsProvider.select((s) => s.lively), (_, _) => _play())
       // The app can stay open for days, as on the tablet of a shop. After midnight whatever says
       // "Today" has to look at the clock again.
       ..listen(minuteProvider.select(dayOf), (_, _) => ref.invalidate(clockProvider));
@@ -98,6 +108,14 @@ class _PharmacyAppState extends ConsumerState<PharmacyApp> {
       builder: (context, child) {
         final media = MediaQuery.of(context);
         use24HourClock = media.alwaysUse24HourFormat;
+        final app = LinkStrip(
+          child: WorkBell(
+            child: RidersHere(
+              router: ref.read(routerProvider),
+              child: LiveNotices(child: AskAtWork(child: child!)),
+            ),
+          ),
+        );
         return MediaQuery(
           data: media.copyWith(
             // An iPhone asks for less motion under a name of its own.
@@ -109,14 +127,15 @@ class _PharmacyAppState extends ConsumerState<PharmacyApp> {
             style: Theme.of(context).textTheme.bodyMedium!,
             child: PhoneBars(
               child: RevealHost(
-                child: LinkStrip(
-                  child: WorkBell(
-                    child: RidersHere(
-                      router: ref.read(routerProvider),
-                      child: LiveNotices(child: AskAtWork(child: child!)),
-                    ),
-                  ),
-                ),
+                child: _saysWhoMadeIt
+                    ? MadeBy(
+                        onOpen: () {
+                          _open = true;
+                          _play();
+                        },
+                        child: app,
+                      )
+                    : app,
               ),
             ),
           ),

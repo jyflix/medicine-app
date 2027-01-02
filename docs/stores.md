@@ -57,8 +57,9 @@ that you have blocked, so unblock it first, on the same page.
 ## Six settings
 
 The app from a store opens at your pharmacy, because
-[demos do not belong there](https://developer.apple.com/app-store/review/guidelines/#2.2). Six settings say which
-one it is, where [the reviewers](#what-the-reviewers-need) sign in, and where your web pages are.
+[demos do not belong there](https://developer.apple.com/app-store/review/guidelines/#2.2). It also leaves out the page
+in front of the demo that says who made it. Six settings say which pharmacy it is, where
+[the reviewers](#what-the-reviewers-need) sign in, and where your web pages are.
 [Make it yours](make-it-yours.md#one-pharmacy-or-a-store) explains each of them. They are no secrets. The first one
 is needed, and without the others the stores have questions.
 

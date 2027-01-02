@@ -161,7 +161,9 @@ class ScooterPainter extends CustomPainter {
   static const heightAlone = 126.0;
 
   static const wheelRadius = 23.0;
-  static const _rear = Offset(-54, -wheelRadius);
+
+  /// The middle of the back wheel.
+  static const rear = Offset(-54, -wheelRadius);
   static const _front = Offset(54, -wheelRadius);
 
   /// Where the load rests.
@@ -263,11 +265,11 @@ class ScooterPainter extends CustomPainter {
     canvas.save();
     if (pose.stand != 0) {
       canvas
-        ..translate(_rear.dx, 0)
+        ..translate(rear.dx, 0)
         ..rotate(_prop)
-        ..translate(-_rear.dx, 0);
+        ..translate(-rear.dx, 0);
     }
-    _wheel(canvas, _rear);
+    _wheel(canvas, rear);
     canvas.drawLine(_front, const Offset(40, -58), _line(look.dark, 7));
     _wheel(canvas, _front);
     _fender(canvas);
@@ -327,7 +329,7 @@ class ScooterPainter extends CustomPainter {
     }
 
     final sprung = turn(at.translate(0, 30), _tilt).translate(0, 5 * pose.squash - 30);
-    return turn(sprung.translate(-_rear.dx, 0), _prop).translate(_rear.dx, 0);
+    return turn(sprung.translate(-rear.dx, 0), _prop).translate(rear.dx, 0);
   }
 
   /// How far the body and what is on it are turned in this [pose].

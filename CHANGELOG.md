@@ -4,9 +4,16 @@ Every release, with what it means for the people who use it. The versions follow
 [Semantic Versioning](https://semver.org): the first number changes when something old stops working,
 the second when something is new, and the third when something was repaired.
 
-## [1.1.1] - 2027-01-01
+## [1.1.1] - 2027-01-02
 
-Everything that it takes to bring the app of a real pharmacy into the stores, with one command for each part.
+Everything that it takes to bring the app of a real pharmacy into the stores, with one command for each part. And
+the demo says who made it.
+
+**The demo**
+
+- It opens with a page that says it was made by [youcric.in](https://youcric.in), with a button for the website at
+  the top right. It is day there in the light theme and night in the dark one, the letters of the logo hop in, and the
+  scooter pulls the app in behind it. An app for a pharmacy or for a store has no such page
 
 **Whoever runs a pharmacy**
 

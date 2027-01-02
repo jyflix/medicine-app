@@ -10,9 +10,18 @@ import 'package:pharmacy_core/pharmacy_core.dart';
 import '../../test/support/shots.dart';
 import 'phone.dart';
 
-/// Four phones for each role, in front of its wall. Every screen is one that the tests in
-/// `test/shots` have drawn, and is shown with a few words above it.
+/// Four phones for the start and for each role, in front of its wall. Every screen is one that the
+/// tests in `test/shots` have drawn, and is shown with a few words above it.
 const _pictures = <String, (Role, List<(String screen, String words)>)>{
+  'start': (
+    Role.customer,
+    [
+      ('made_by_light', 'Open the demo'),
+      ('made_by_dark', 'By day or by night'),
+      ('welcome_tour_0_light', 'Take the tour'),
+      ('welcome_roles_light', 'Choose a role'),
+    ],
+  ),
   'customer': (
     Role.customer,
     [

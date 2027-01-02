@@ -2,8 +2,8 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:pharmacy/core/kit.dart';
 
-/// Goes through the demo the way somebody does who has just installed the app: takes the tour,
-/// signs in as the customer, orders a medicine, waits until the shop has packed it, and then
+/// Goes through the demo the way somebody does who has just installed the app: opens it, takes the
+/// tour, signs in as the customer, orders a medicine, waits until the shop has packed it, and then
 /// switches to every other role.
 ///
 /// [picture] is called at each stop with a name for what is on the screen.
@@ -12,6 +12,11 @@ Future<void> walkThroughTheDemo(
   required Future<void> Function(String name) picture,
 }) async {
   Finder said(Pattern words) => find.bySemanticsLabel(words);
+
+  // Who made it.
+  await tester.see(find.text('Open the demo'));
+  await picture('00-made-by');
+  await tester.tapOn(find.text('Open the demo'));
 
   // The tour.
   await tester.see(find.text('Next'));
